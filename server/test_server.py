@@ -1,6 +1,7 @@
 import http.client
 import io
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -9,6 +10,7 @@ from argparse import Namespace
 from contextlib import redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 import server
 
@@ -227,6 +229,28 @@ class ServerTest(unittest.TestCase):
             t.join()
         _, state = self.sync(tokens[0])
         self.assertEqual((len(state["expenses"]), state["cursor"]), (40, 40))
+
+    def test_backup_fails_when_its_drive_is_not_connected(self):
+        usb = self.folder / "usb"
+        server.BACKUP_DIR = usb / "expenses"
+        mounted = set()
+        is_mount = lambda path: Path(path) in mounted or Path(path) == Path(path).parent
+        with (
+            mock.patch.dict(os.environ, EXPENSES_BACKUP_DIR=str(server.BACKUP_DIR)),
+            mock.patch("os.path.ismount", is_mount),
+            redirect_stdout(io.StringIO()),
+        ):
+            with self.assertRaises(SystemExit):
+                server.command_backup(Namespace(folder=None))
+            self.assertFalse(usb.exists())
+            # The folder can also be there without the drive, left by an earlier version.
+            server.BACKUP_DIR.mkdir(parents=True)
+            with self.assertRaises(SystemExit):
+                server.command_backup(Namespace(folder=None))
+            self.assertEqual(list(server.BACKUP_DIR.iterdir()), [])
+            mounted.add(usb.resolve())
+            server.command_backup(Namespace(folder=None))
+        self.assertEqual(len(list(server.BACKUP_DIR.glob("expenses-*.db"))), 1)
 
     def test_restoring_a_backup_asks_phones_for_a_full_copy(self):
         token = self.pair()

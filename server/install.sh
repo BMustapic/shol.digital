@@ -60,7 +60,8 @@ exec /usr/bin/python3 /opt/expense-tracker/server.py "$@"
 SH
 chmod 755 /usr/local/bin/expense-tracker
 [ -f /etc/default/expense-tracker ] || cat >/etc/default/expense-tracker <<'CONF'
-# Where nightly backups go. Point this at a USB drive to survive a broken disk.
+# Where nightly backups go. Point this at a USB drive to survive a broken disk. The backup fails if
+# that drive isn't connected.
 #EXPENSES_BACKUP_DIR=/mnt/usb/expenses
 CONF
 
