@@ -234,20 +234,26 @@ class ServerTest(unittest.TestCase):
         usb = self.folder / "usb"
         server.BACKUP_DIR = usb / "expenses"
         mounted = set()
-        is_mount = lambda path: Path(path) in mounted or Path(path) == Path(path).parent
+
+        def is_mount(path):
+            return Path(path) in mounted or Path(path) == Path(path).parent
+
         with (
             mock.patch.dict(os.environ, EXPENSES_BACKUP_DIR=str(server.BACKUP_DIR)),
             mock.patch("os.path.ismount", is_mount),
             redirect_stdout(io.StringIO()),
         ):
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(SystemExit, "Nothing was saved"):
                 server.command_backup(Namespace(folder=None))
             self.assertFalse(usb.exists())
             # The folder can also be there without the drive, left by an earlier version.
             server.BACKUP_DIR.mkdir(parents=True)
-            with self.assertRaises(SystemExit):
+            with self.assertRaisesRegex(SystemExit, "Nothing was saved"):
                 server.command_backup(Namespace(folder=None))
             self.assertEqual(list(server.BACKUP_DIR.iterdir()), [])
+            # A folder given by hand may be anywhere.
+            server.command_backup(Namespace(folder=str(self.folder / "copy")))
+            self.assertEqual(len(list((self.folder / "copy").iterdir())), 1)
             mounted.add(usb.resolve())
             server.command_backup(Namespace(folder=None))
         self.assertEqual(len(list(server.BACKUP_DIR.glob("expenses-*.db"))), 1)
