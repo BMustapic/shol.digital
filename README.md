@@ -139,7 +139,7 @@ Older installers need Debian or a system based on it, and newer ones need Arch L
 
 ## Develop
 
-Needs Node.js 22 or newer and Python 3.11 or newer. On Windows, use Git Bash.
+Needs Linux, Node.js 22 or newer and Python 3.11 or newer.
 
 ```sh
 npm install
