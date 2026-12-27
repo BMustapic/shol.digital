@@ -22,7 +22,8 @@ cloud service.
 
 You need a laptop that stays on, connected to your home router.
 
-1. Install Debian 13. In the installer, leave the desktop out and choose "SSH server".
+1. Install [Arch Linux](https://wiki.archlinux.org/title/Installation_guide). It needs no desktop. Add
+   the `openssh` package if you want to reach the laptop from another computer.
 2. In your router, reserve a fixed IP address for the laptop. Don't set up port forwarding.
 3. Copy `expense-server.tar.gz` to the laptop. If you only have this repository, build the file
    first (see [Develop](#develop)).
@@ -35,10 +36,11 @@ You need a laptop that stays on, connected to your home router.
 
 At the end it prints the address to open on each phone and your household code.
 
-The installer sets up the web server, the `expenses.local` name, nightly backups and automatic
-security updates. It also keeps the laptop awake with the lid closed. Two options are there if you
-need them: `--name` changes the `expenses.local` name, and `--ip` sets the laptop's address if the
-wrong one is picked. With `--name shol`, for example, the address is `shol.local`.
+The installer sets up the web server, the `expenses.local` name and nightly backups. It also keeps the
+laptop awake with the lid closed. If a package it needs is missing, it updates all of Arch Linux too,
+because Arch doesn't support updating only some packages. Two options are there if you need them:
+`--name` changes the `expenses.local` name, and `--ip` sets the laptop's address if the wrong one is
+picked. With `--name shol`, for example, the address is `shol.local`.
 
 ## Set up each phone
 
@@ -69,6 +71,10 @@ app has been closed and opened again.
 
 ## Look after it
 
+**The laptop doesn't update itself.** About once a month, read the news on
+[archlinux.org](https://archlinux.org), run `pacman -Syu` as root and restart the laptop. Without this
+it gets no security updates.
+
 Run these on the laptop as root:
 
 | Command | What it does |
@@ -83,11 +89,44 @@ Run these on the laptop as root:
 **Backups** are made every night at 03:00 and the last 30 are kept, by default in
 `/var/lib/expense-tracker/backups` on the laptop's own disk. To survive a broken disk, set
 `EXPENSES_BACKUP_DIR` in `/etc/default/expense-tracker` to a folder on a USB drive.
-Mount the drive under `/mnt`. If it isn't connected, or the folder is on the main disk, the nightly
+Mount the drive under `/mnt`, and add it to `/etc/fstab` with the `nofail` option so it is there after a
+restart. If it isn't connected, or the folder is on the main disk, the nightly
 backup fails and saves nothing. To check the last one, run `systemctl status expense-tracker-backup`.
 
 **After a restore**, each phone sends its copy again, so changes made since the backup come back too.
 The data from before the restore is kept in a separate file, and the command prints where.
+
+## Move to a new system
+
+This keeps your data, the household code and the paired phones, for example when you replace Debian
+with Arch Linux. Do the first two steps before you erase anything.
+
+1. Open the app on every phone at home, so it syncs. Then close it, and don't open it again before
+   step 5. A phone that finds the new system without your data has to pair again.
+2. Mount a USB drive at `/mnt/usb` on the old system and run these as root:
+
+   ```sh
+   mountpoint /mnt/usb && expense-tracker backup /mnt/usb && cp -r /etc/caddy/home-ca /mnt/usb
+   ls /mnt/usb
+   umount /mnt/usb
+   ```
+
+   Go on only if the list shows today's `expenses-….db` file and the `home-ca` folder. That folder holds
+   the private key of your home certificate. Keep the drive safe, and delete the folder from it after
+   the move.
+3. Install Arch Linux. Mount the drive at `/mnt/usb` again and put the certificate back:
+
+   ```sh
+   mkdir -p /etc/caddy
+   cp -r /mnt/usb/home-ca /etc/caddy
+   ```
+
+4. Run `install.sh`. If you chose a name with `--name` before, use the same one.
+5. Run `expense-tracker restore` with the `expenses-….db` file on the drive. Now you can open the app
+   again. If a phone asks for the household code, `expense-tracker code` shows it.
+6. If the nightly backups went to a USB drive, set that up again too.
+
+Older installers need Debian or a system based on it, and newer ones need Arch Linux.
 
 ## If something doesn't work
 
@@ -111,8 +150,8 @@ npm run lint
 npm run package        # builds release/expense-server.tar.gz
 ```
 
-GitHub runs these checks on every pull request. It also installs the package on a test machine, opens
-the app with and without the server, syncs and makes a backup.
+GitHub runs these checks on every pull request. It also installs the package on Arch Linux, opens the
+app with and without the server, syncs and makes a backup.
 
 The app is built with Expo and React Native for the web. It saves to the phone first and syncs
 afterwards. The server is one Python file with no dependencies, storing data in SQLite behind the

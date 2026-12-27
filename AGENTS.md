@@ -5,8 +5,8 @@ plus a small Python server on a home laptop. See README.md for the layout and co
 
 - Expo and React Native change between releases. Check the installed version's types or the docs for
   the SDK in `package.json` instead of relying on memory.
-- The server uses only Python's standard library and Debian packages, so the laptop needs no
-  separate updates. Keep it that way.
+- The server uses only Python's standard library and Arch Linux packages, so `pacman -Syu` updates
+  everything that the server needs. Keep it that way. A person runs it, because nothing updates by itself.
 - The app must keep working with no server: save locally first, sync afterwards.
 - Sync rules live in both `src/lib/household.ts` and `server/server.py`. Change them together.
   Phones update later than the server, so the server has to accept requests from older apps.

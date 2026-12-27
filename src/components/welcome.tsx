@@ -105,7 +105,7 @@ export function Welcome() {
         />
         <Txt variant="small" color="textSecondary">
           The 8-digit code was shown when the laptop was set up. To see it again, run
-          “sudo expense-tracker code” on the laptop.
+          “expense-tracker code” as root on the laptop.
         </Txt>
         {error && (
           <Txt variant="small" color="danger" accessibilityRole="alert">
