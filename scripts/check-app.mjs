@@ -1,5 +1,6 @@
 // Opens an installed app in Chrome and pairs it like a new phone. Then runs a command that stops the
-// server, opens the app again and expects the same entry. Set CHROME if Chrome has another name.
+// server, opens the app again and expects the same entry. Set CHROME if Chrome has another name,
+// and LAPTOP_IP if the server isn't on this computer.
 //   node scripts/check-app.mjs https://expenses.local 12345678 "Note to find" "systemctl stop caddy"
 import { execSync, spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
@@ -15,7 +16,7 @@ const chrome = spawn(process.env.CHROME ?? 'google-chrome', [
   '--headless',
   '--no-sandbox',
   '--ignore-certificate-errors',
-  '--host-resolver-rules=MAP *.local 127.0.0.1',
+  `--host-resolver-rules=MAP *.local ${process.env.LAPTOP_IP ?? '127.0.0.1'}`,
   `--remote-debugging-port=${PORT}`,
   `--user-data-dir=${mkdtempSync(join(tmpdir(), 'check-app-'))}`,
   url,
