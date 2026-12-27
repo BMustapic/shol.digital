@@ -2,7 +2,7 @@
   "expo": {
     "name": "Shol.Digital",
     "slug": "shol-digital",
-    "version": "2.0.0",
+    "version": "0.1.0",
     "icon": "./assets/images/icon.png",
     "scheme": "expensetracker",
     "userInterfaceStyle": "automatic",
