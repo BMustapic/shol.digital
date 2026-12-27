@@ -112,7 +112,7 @@ npm run package        # builds release/expense-server.tar.gz
 ```
 
 GitHub runs these checks on every pull request. It also installs the package on a test machine, opens
-the app, syncs and makes a backup.
+the app with and without the server, syncs and makes a backup.
 
 The app is built with Expo and React Native for the web. It saves to the phone first and syncs
 afterwards. The server is one Python file with no dependencies, storing data in SQLite behind the
@@ -125,7 +125,7 @@ Caddy web server.
 | `src/lib/household.ts` | The phone's data and syncing |
 | `src/lib/recurrence.ts` | Dates and entries of recurring series |
 | `src/lib/local-db.ts` | Storage on the phone (IndexedDB) |
-| `public`, `scripts` | What makes it installable and work offline |
+| `public`, `scripts` | What makes it installable and work offline, and the check of an installed app |
 | `server` | Server, its tests, the installer and the web server configuration |
 
 Amounts are stored as whole hundredths (`1250` is 12.50), so totals never pick up rounding errors.

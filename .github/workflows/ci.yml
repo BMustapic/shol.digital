@@ -43,7 +43,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: npm run test:server
 
-  # Installs the package the way the README describes and uses it like a phone would.
+  # Installs the package the way the README describes and uses it like a phone would. The machine runs
+  # Ubuntu, as GitHub has none with Debian.
   install:
     name: Package and install
     runs-on: ubuntu-latest
@@ -64,7 +65,15 @@ jobs:
         run: |
           tar xzf release/expense-server.tar.gz -C "$RUNNER_TEMP"
           sudo "$RUNNER_TEMP/expense-server/install.sh"
-          sudo cat /etc/caddy/home-ca/root.crt > "$RUNNER_TEMP/root.crt"
+
+      - name: Get the certificate from the setup page
+        run: |
+          setup() {
+            curl -fsS --resolve expenses.local:80:127.0.0.1 "http://expenses.local$1"
+          }
+          setup / | grep 'href="/home-expenses.crt"'
+          # The next step trusts this copy, as a phone does.
+          setup /home-expenses.crt | openssl x509 -inform DER -out "$RUNNER_TEMP/root.crt"
 
       - name: Pair, sync and update
         run: |
@@ -72,6 +81,7 @@ jobs:
             curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve expenses.local:443:127.0.0.1 \
               -H "Authorization: Bearer ${token:-}" -d "$2" "https://expenses.local/api/$1"
           }
+          # Written out by hand, so a change that shuts out phones with an older app fails here.
           sync() {
             post sync "{\"version\":2,\"epoch\":null,\"since\":0,\"expenses\":[$1],\"recurring\":[],\"settings\":[]}"
           }
@@ -85,13 +95,13 @@ jobs:
           test "$(sudo expense-tracker code)" = "$code"
           sync '' | jq -e '.expenses | length == 1 and .[0].amountCents == 1250'
 
-      - name: Open the app in a browser
-        run: node scripts/check-app.mjs https://expenses.local "$(sudo expense-tracker code)" 'Test bread'
-
       - name: Back up
         run: |
+          has_entry() {
+            sudo sh -c "python3 -m sqlite3 $1/expenses-*.db 'SELECT note FROM expenses'" | grep 'Test bread'
+          }
           sudo systemctl start expense-tracker-backup
-          sudo sh -c 'ls /var/lib/expense-tracker/backups/expenses-*.db'
+          has_entry /var/lib/expense-tracker/backups
           # Not under /mnt, which is a drive of its own on some GitHub machines.
           sudo mkdir /srv/usb
           echo 'EXPENSES_BACKUP_DIR=/srv/usb/expenses' | sudo tee -a /etc/default/expense-tracker
@@ -102,7 +112,13 @@ jobs:
           test ! -e /srv/usb/expenses
           sudo mount -t tmpfs none /srv/usb
           sudo systemctl start expense-tracker-backup
-          sudo sh -c 'ls /srv/usb/expenses/expenses-*.db'
+          has_entry /srv/usb/expenses
+
+      # Last, because it stops the web server.
+      - name: Open the app in a browser, then without the server
+        run: >
+          node scripts/check-app.mjs https://expenses.local "$(sudo expense-tracker code)" 'Test bread'
+          'sudo systemctl stop caddy'
 
       - name: Show the logs
         if: failure()
