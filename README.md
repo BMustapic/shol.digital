@@ -83,6 +83,8 @@ Run these on the laptop as root:
 **Backups** are made every night at 03:00 and the last 30 are kept, by default in
 `/var/lib/expense-tracker/backups` on the laptop's own disk. To survive a broken disk, set
 `EXPENSES_BACKUP_DIR` in `/etc/default/expense-tracker` to a folder on a USB drive.
+If that drive isn't connected, the nightly backup fails and saves nothing. To check the last one, run
+`systemctl status expense-tracker-backup`.
 
 **After a restore**, each phone sends its copy again, so changes made since the backup come back too.
 The data from before the restore is kept in a separate file, and the command prints where.
