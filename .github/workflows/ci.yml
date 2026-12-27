@@ -34,8 +34,8 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        # The oldest version the README promises, and the one in Debian 13.
-        python: ['3.11', '3.13']
+        # The oldest version the README promises, and the one in Arch Linux.
+        python: ['3.11', '3.14']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,8 +43,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: npm run test:server
 
-  # Installs the package the way the README describes and uses it like a phone would. The machine runs
-  # Ubuntu, as GitHub has none with Debian.
+  # Installs the package the way the README describes and uses it like a phone would. GitHub has no
+  # machines with Arch Linux, so the laptop is a container. It is privileged because systemd needs that.
   install:
     name: Package and install
     runs-on: ubuntu-latest
@@ -61,10 +61,22 @@ jobs:
       - run: npm ci
       - run: npm run package
 
+      - name: Start Arch Linux
+        timeout-minutes: 3
+        run: |
+          docker run -d --name laptop --privileged -e container=docker -p 80:80 -p 443:443 archlinux \
+            /usr/lib/systemd/systemd
+          # Degraded is fine: a container has no screen to log in on.
+          until [[ $(docker exec laptop systemctl is-system-running --wait) =~ running|degraded ]]; do
+            sleep 1
+          done
+          # Docker sets up the network, so systemd would wait 2 minutes for a network of its own.
+          docker exec laptop systemctl mask --now systemd-networkd-wait-online
+
       - name: Install
         run: |
-          tar xzf release/expense-server.tar.gz -C "$RUNNER_TEMP"
-          sudo "$RUNNER_TEMP/expense-server/install.sh"
+          docker exec -i laptop tar xz -C /root < release/expense-server.tar.gz
+          docker exec laptop /root/expense-server/install.sh
 
       - name: Get the certificate from the setup page
         run: |
@@ -85,14 +97,14 @@ jobs:
           sync() {
             post sync "{\"version\":2,\"epoch\":null,\"since\":0,\"expenses\":[$1],\"recurring\":[],\"settings\":[]}"
           }
-          code=$(sudo expense-tracker code)
+          code=$(docker exec laptop expense-tracker code)
           token=$(post pair "{\"code\":\"$code\",\"name\":\"CI\"}" | jq -er .token)
           sync '{"id":"00000000-0000-4000-8000-000000000001","kind":"expense","amountCents":1250,
             "category":"groceries","note":"Test bread","date":"2026-03-09","recurringId":null,"addedBy":"CI",
             "createdAt":1000,"updatedAt":1000,"deleted":false}' > /dev/null
           # Installing again is how the laptop is updated. It must keep the code and the data.
-          sudo "$RUNNER_TEMP/expense-server/install.sh" > /dev/null
-          test "$(sudo expense-tracker code)" = "$code"
+          docker exec laptop /root/expense-server/install.sh > /dev/null
+          test "$(docker exec laptop expense-tracker code)" = "$code"
           sync '' | jq -e '.expenses | length == 1 and .[0].amountCents == 1250'
 
       - name: Change the name, then update
@@ -101,39 +113,41 @@ jobs:
             curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve "$1:443:127.0.0.1" "https://$1/api/health"
           }
           # systemd refuses to start a service more than 5 times in 10 seconds.
-          sudo systemctl reset-failed caddy avahi-daemon expense-tracker
-          sudo "$RUNNER_TEMP/expense-server/install.sh" --name shol > /dev/null
-          sudo "$RUNNER_TEMP/expense-server/install.sh" > /dev/null
+          docker exec laptop systemctl reset-failed caddy avahi-daemon expense-tracker
+          docker exec laptop /root/expense-server/install.sh --name shol > /dev/null
+          docker exec laptop /root/expense-server/install.sh > /dev/null
           answers shol.local
           # The next steps use the first name.
-          sudo "$RUNNER_TEMP/expense-server/install.sh" --name expenses > /dev/null
+          docker exec laptop /root/expense-server/install.sh --name expenses > /dev/null
           answers expenses.local
 
       - name: Back up
         run: |
           has_entry() {
-            sudo sh -c "python3 -m sqlite3 $1/expenses-*.db 'SELECT note FROM expenses'" | grep 'Test bread'
+            docker exec laptop sh -c "python3 -m sqlite3 $1/expenses-*.db 'SELECT note FROM expenses'" | grep 'Test bread'
           }
-          sudo systemctl start expense-tracker-backup
+          docker exec laptop systemctl start expense-tracker-backup
           has_entry /var/lib/expense-tracker/backups
-          # Not under /mnt, which is a drive of its own on some GitHub machines.
-          sudo mkdir /srv/usb
-          echo 'EXPENSES_BACKUP_DIR=/srv/usb/expenses' | sudo tee -a /etc/default/expense-tracker
-          if sudo systemctl start expense-tracker-backup; then
+          docker exec laptop mkdir /mnt/usb
+          docker exec laptop sh -c \
+            'echo EXPENSES_BACKUP_DIR=/mnt/usb/expenses >> /etc/default/expense-tracker'
+          if docker exec laptop systemctl start expense-tracker-backup; then
             echo 'The backup must fail while the drive is missing'
             exit 1
           fi
-          test ! -e /srv/usb/expenses
-          sudo mount -t tmpfs none /srv/usb
-          sudo systemctl start expense-tracker-backup
-          has_entry /srv/usb/expenses
+          docker exec laptop test ! -e /mnt/usb/expenses
+          docker exec laptop mount -t tmpfs none /mnt/usb
+          docker exec laptop systemctl start expense-tracker-backup
+          has_entry /mnt/usb/expenses
 
       # Last, because it stops the web server.
       - name: Open the app in a browser, then without the server
         run: >
-          node scripts/check-app.mjs https://expenses.local "$(sudo expense-tracker code)" 'Test bread'
-          'sudo systemctl stop caddy'
+          node scripts/check-app.mjs https://expenses.local "$(docker exec laptop expense-tracker code)"
+          'Test bread' 'docker exec laptop systemctl stop caddy'
 
       - name: Show the logs
         if: failure()
-        run: sudo journalctl --no-pager -n 100 -u expense-tracker -u expense-tracker-backup -u caddy
+        run: >
+          docker exec laptop journalctl --no-pager -n 100 -u expense-tracker -u expense-tracker-backup
+          -u caddy -u avahi-daemon

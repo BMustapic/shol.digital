@@ -1,8 +1,8 @@
 #!/bin/sh
-# Installs or updates the expense tracker on Debian. Safe to run again: data, the household code
+# Installs or updates the expense tracker on Arch Linux. Safe to run again: data, the household code
 # and the certificate are kept.
 #
-#   sudo ./install.sh [--name expenses] [--ip 192.168.1.50]
+#   ./install.sh [--name expenses] [--ip 192.168.1.50]
 #
 # An update keeps the name from last time, unless --name gives another one.
 set -eu
@@ -20,8 +20,8 @@ done
 fail() { echo "$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$*"; }
 
-[ "$(id -u)" = 0 ] || fail "Run this as root: sudo ./install.sh"
-command -v apt-get >/dev/null || fail "This installer needs Debian or a system based on it."
+[ "$(id -u)" = 0 ] || fail "Run this as root."
+command -v pacman >/dev/null || fail "This installer needs Arch Linux."
 # The name in use is read from the web server's configuration, which this installer wrote.
 if [ -z "$NAME" ] && [ -f /etc/caddy/Caddyfile ]; then
 	NAME=$(sed -n '/Written by install.sh/,$ s/^\tdefault_sni \(.*\)\.local$/\1/p' /etc/caddy/Caddyfile)
@@ -32,11 +32,12 @@ cd "$(dirname "$0")"
 [ -f web/index.html ] || fail "The web folder is missing. Use the packaged release, or run 'npm run package' first."
 
 step "Installing packages"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq caddy avahi-daemon openssl python3 unattended-upgrades systemd-timesyncd >/dev/null
+PACKAGES="caddy avahi openssl python"
+# Arch doesn't support updating only some packages, so a missing one means updating everything. With
+# nothing missing, a new version of the app leaves the laptop's packages alone.
+pacman -Q $PACKAGES >/dev/null 2>&1 || pacman -Syu --needed --noconfirm $PACKAGES
 
-# After the packages, because a bare Debian has no Python yet.
+# After the packages, because a bare Arch has no Python yet.
 if [ -z "$IP" ]; then
 	IP=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 fi
@@ -61,7 +62,7 @@ mv /opt/expense-tracker/web.new /opt/expense-tracker/web
 
 cat >/usr/local/bin/expense-tracker <<'SH'
 #!/bin/sh
-[ "$(id -u)" = 0 ] || { echo "Run this as root: sudo expense-tracker $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Run this as root." >&2; exit 1; }
 if [ -f /etc/default/expense-tracker ]; then set -a; . /etc/default/expense-tracker; set +a; fi
 umask 077
 exec /usr/bin/python3 /opt/expense-tracker/server.py "$@"
@@ -111,6 +112,14 @@ AVAHI=/etc/avahi/avahi-daemon.conf
 [ -f $AVAHI.before-expenses ] || cp $AVAHI $AVAHI.before-expenses
 sed -i -E "s/^#?host-name=.*/host-name=$NAME/; s/^#?use-ipv6=.*/use-ipv6=no/" $AVAHI
 
+# systemd can answer for .local names too, which gets in Avahi's way.
+mkdir -p /etc/systemd/resolved.conf.d
+cat >/etc/systemd/resolved.conf.d/expense-tracker.conf <<'CONF'
+[Resolve]
+MulticastDNS=no
+CONF
+systemctl try-restart systemd-resolved
+
 step "Keeping the laptop awake with the lid closed"
 mkdir -p /etc/systemd/logind.conf.d
 cat >/etc/systemd/logind.conf.d/expense-tracker.conf <<'CONF'
@@ -121,18 +130,14 @@ HandleLidSwitchDocked=ignore
 CONF
 systemctl reload systemd-logind 2>/dev/null || echo "Restart the laptop once for this to take effect."
 
-step "Turning on automatic security updates"
-cat >/etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
-APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
-CONF
-
 step "Starting"
 install -m 644 systemd/* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable -q expense-tracker.service expense-tracker-backup.timer caddy avahi-daemon
 systemctl restart expense-tracker.service avahi-daemon caddy
 systemctl start expense-tracker-backup.timer
+# Another time service, such as chrony, would be stopped by this one.
+[ "$(timedatectl show -p NTP --value)" = yes ] || systemctl enable -q --now systemd-timesyncd
 
 python3 - "$NAME.local" "$IP" $CA/root.crt <<'PY' || fail "It is installed but not answering. See: journalctl -u caddy -u expense-tracker -n 50"
 import http.client, socket, ssl, sys, time
@@ -161,4 +166,13 @@ Done. On each phone, connected to your home Wi-Fi, open:
     http://$NAME.local      (or http://$IP)
 
 Household code:  $(expense-tracker code)
+
+The laptop doesn't update itself. About once a month, read the news on https://archlinux.org, run
+'pacman -Syu' as root and restart the laptop.
 DONE
+
+# An update removes the files of the running kernel, and a USB drive may need them. A container has no
+# kernel of its own.
+if ! systemd-detect-virt -cq && [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
+	printf '\nRestart the laptop now, because its kernel was updated.\n'
+fi
