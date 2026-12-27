@@ -1,65 +1,58 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
-import '@/global.css';
-
-import { Platform } from 'react-native';
-
-export const Colors = {
+export const Palette = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    background: '#F4F5F7',
+    card: '#FFFFFF',
+    /** Fields and chips sitting on the background or a card. */
+    control: '#E9EBEF',
+    pressed: '#DFE2E8',
+    border: '#E4E7EB',
+    text: '#14171A',
+    textSecondary: '#5F6872',
+    accent: '#4F55F1',
+    accentSoft: '#E4E6FE',
+    onAccent: '#FFFFFF',
+    warning: '#F2A600',
+    danger: '#C9302F',
+    dangerFill: '#DC3C3D',
+    chartMuted: '#C3C7FA',
+    heroTop: '#BFC5FF',
+    hero: 'linear-gradient(180deg, #BFC5FF 0%, #DDE0FF 45%, #F4F5F7 100%)',
+    heroControl: 'rgba(255, 255, 255, 0.75)',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    background: '#0B0C0F',
+    card: '#191B20',
+    control: '#24272E',
+    pressed: '#30343C',
+    border: '#282B32',
+    text: '#FFFFFF',
+    textSecondary: '#9BA3AE',
+    accent: '#5D63F5',
+    accentSoft: '#25284F',
+    onAccent: '#FFFFFF',
+    warning: '#FBB315',
+    danger: '#FF7A7A',
+    dangerFill: '#DC3C3D',
+    chartMuted: '#3A3E7A',
+    heroTop: '#2B2F86',
+    hero: 'linear-gradient(180deg, #2B2F86 0%, #191B45 50%, #0B0C0F 100%)',
+    heroControl: 'rgba(255, 255, 255, 0.14)',
   },
 } as const;
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export type Scheme = keyof typeof Palette;
+export type Colors = { [K in keyof (typeof Palette)['light']]: string };
 
-export const Fonts = Platform.select({
-  ios: {
-    /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
-    /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
-    /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
-    /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
-  },
-  default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
-  },
-  web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
-  },
-});
+export const Space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
+export const Radius = { md: 12, card: 20, pill: 999 } as const;
 
-export const Spacing = {
-  half: 2,
-  one: 4,
-  two: 8,
-  three: 16,
-  four: 24,
-  five: 32,
-  six: 64,
+/** Keeps content readable on tablets. */
+export const MaxWidth = 600;
+
+// Each weight is loaded as its own family.
+export const Font = {
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
 } as const;
-
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;

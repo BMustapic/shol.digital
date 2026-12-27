@@ -1,0 +1,8 @@
+[Unit]
+Description=Back up the expense tracker
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/expense-tracker
+ExecStart=/usr/bin/python3 /opt/expense-tracker/server.py backup
+UMask=0077

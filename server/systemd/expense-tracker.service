@@ -1,0 +1,27 @@
+[Unit]
+Description=Household expense tracker
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/expense-tracker/server.py serve
+User=expense-tracker
+Group=expense-tracker
+StateDirectory=expense-tracker
+StateDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Set up this phone</title>
+    <style>
+      :root { color-scheme: light dark; --bg: #f4f5f7; --card: #fff; --text: #14171a; --soft: #5f6872; --accent: #4f55f1; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #0b0c0f; --card: #191b20; --text: #fff; --soft: #9ba3ae; --accent: #5d63f5; } }
+      body { margin: 0 auto; max-width: 600px; padding: 24px 16px 48px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+      h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+      h2 { font-size: 18px; margin: 0 0 8px; }
+      p { margin: 0 0 12px; }
+      section { background: var(--card); border-radius: 20px; padding: 16px; margin-top: 16px; }
+      ol { margin: 0; padding-left: 22px; }
+      li { margin: 6px 0; }
+      .soft { color: var(--soft); }
+      .button { display: block; text-align: center; background: var(--accent); color: #fff; border-radius: 99px; padding: 14px; font-weight: 600; text-decoration: none; }
+      a { color: inherit; }
+    </style>
+  </head>
+  <body>
+    <h1>Set up this phone</h1>
+    <p class="soft">You do this once. It lets the phone trust your laptop, which the app needs to work offline.</p>
+
+    <section>
+      <h2>1. Download the certificate</h2>
+      <p>On iPhone use Safari. On Android use Chrome.</p>
+      <a class="button" href="/home-expenses.crt" download>Download certificate</a>
+    </section>
+
+    <section>
+      <h2>2. Install it on iPhone</h2>
+      <ol>
+        <li>Tap <b>Allow</b>, then open <b>Settings</b> and tap <b>Profile Downloaded</b> near the top.</li>
+        <li>Tap <b>Install</b> and enter your passcode.</li>
+        <li>Go to <b>General › About › Certificate Trust Settings</b> and turn on <b>__NAME__.local</b>.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>2. Install it on Android</h2>
+      <ol>
+        <li>Open <b>Settings</b> and search for <b>CA certificate</b>.</li>
+        <li>Tap <b>CA certificate</b>, then <b>Install anyway</b>.</li>
+        <li>Choose <b>home-expenses.crt</b> from Downloads.</li>
+      </ol>
+      <p class="soft">Android may then say that the network could be monitored. This certificate is limited to addresses inside your home network.</p>
+    </section>
+
+    <section>
+      <h2>3. Install the app</h2>
+      <ol>
+        <li>Open <a href="https://__NAME__.local/">https://__NAME__.local</a>. If that doesn't load, use <a href="https://__IP__/">https://__IP__</a>.</li>
+        <li>iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>. Android: tap <b>⋮</b>, then <b>Install app</b> or <b>Add to Home screen</b>.</li>
+        <li>Open <b>Expenses</b> from the Home Screen and enter your name and the household code.</li>
+      </ol>
+    </section>
+  </body>
+</html>

@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# Built files
+/release/
+__pycache__/

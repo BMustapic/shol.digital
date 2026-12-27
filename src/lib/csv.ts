@@ -1,0 +1,24 @@
+import { getCategory } from '@/constants/categories';
+
+import type { Expense } from './types';
+
+function cell(value: string): string {
+  // A leading =, +, - or @ would run as a formula when the file is opened in Excel or Sheets.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+export function toCsv(expenses: Expense[], currency: string): string {
+  const rows = expenses.map((e) => [
+    e.date,
+    (e.amountCents / 100).toFixed(2),
+    currency,
+    cell(getCategory(e.category).label),
+    cell(e.note),
+    cell(e.addedBy),
+  ]);
+  return [['Date', 'Amount', 'Currency', 'Category', 'Note', 'Added by'], ...rows]
+    .map((row) => row.join(','))
+    .join('\r\n')
+    .concat('\r\n');
+}
