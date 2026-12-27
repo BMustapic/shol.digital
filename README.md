@@ -100,7 +100,7 @@ The data from before the restore is kept in a separate file, and the command pri
 
 ## Develop
 
-Needs Node.js 22 or newer and Python 3.11 or newer.
+Needs Node.js 22 or newer and Python 3.11 or newer. On Windows, use Git Bash.
 
 ```sh
 npm install
