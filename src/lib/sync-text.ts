@@ -8,7 +8,8 @@ export function syncText({ status, pending, lastSyncedAt, error }: Snapshot['syn
       return 'Syncing…';
     case 'synced': {
       const time = new Date(lastSyncedAt ?? 0);
-      const clock = time.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      // Not the device's language, which can be one with AM and PM.
+      const clock = time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
       return `Synced at ${clock}.`;
     }
     case 'away':
