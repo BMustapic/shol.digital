@@ -1,5 +1,5 @@
 import { toCsv } from '../csv';
-import { addDays, addMonths, dayLabel, daysInMonth, fromDateKey, shortDayLabel, toDateKey } from '../dates';
+import { addDays, addMonths, dayLabel, daysInMonth, fromDateKey, numericDate, shortDayLabel, toDateKey } from '../dates';
 import {
   budgetStatus,
   changeFromPreviousMonth,
@@ -47,6 +47,7 @@ describe('dates', () => {
     expect(dayLabel('2026-02-28', '2026-03-01')).toBe('Yesterday');
     expect(dayLabel('2026-03-02', '2026-03-09')).toBe('Monday, 2 March');
     expect(dayLabel('2025-12-31', '2026-03-09')).toBe('31 December 2025');
+    expect(numericDate('2026-03-09')).toBe('09. 03. 2026.');
     expect(shortDayLabel('2026-03-10', '2026-03-09')).toBe('Tomorrow');
     expect(shortDayLabel('2026-12-31', '2026-03-09')).toBe('31 Dec');
     expect(shortDayLabel('2027-01-10', '2026-12-27')).toBe('10 Jan 2027');

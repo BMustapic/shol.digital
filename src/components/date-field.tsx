@@ -1,4 +1,7 @@
+import { useState } from 'react';
+
 import { Font } from '@/constants/theme';
+import { numericDate } from '@/lib/dates';
 import { useTheme } from '@/store/theme';
 
 type DateFieldProps = {
@@ -8,28 +11,53 @@ type DateFieldProps = {
   onChange: (date: string) => void;
 };
 
-/** The browser's own date picker. Typed dates can still be out of range, so check before saving. */
+/**
+ * The browser's own date picker. The browser writes dates in its own language's format and a page
+ * can't change that, so the field is invisible and lies over a date we write ourselves.
+ */
 export function DateField({ value, min, max, onChange }: DateFieldProps) {
   const { scheme, colors } = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
-    <input
-      type="date"
-      aria-label="Date"
-      value={value}
-      min={min}
-      max={max}
-      onChange={(event) => event.target.value && onChange(event.target.value)}
+    <span
       style={{
-        colorScheme: scheme,
+        position: 'relative',
+        display: 'inline-flex',
+        alignItems: 'center',
         color: colors.text,
         background: colors.control,
-        border: 0,
         borderRadius: 18,
+        outline: focused ? `2px solid ${colors.accent}` : 'none',
         height: 36,
         padding: '0 14px',
-        // Safari zooms the page in when a field's text is smaller than 16px.
         font: `16px ${Font.medium}`,
-      }}
-    />
+      }}>
+      <span aria-hidden>{numericDate(value)}</span>
+      <input
+        type="date"
+        aria-label="Date"
+        value={value}
+        min={min}
+        max={max}
+        onChange={(event) => event.target.value && onChange(event.target.value)}
+        // Without this, only the small calendar icon opens the picker on a computer.
+        onClick={(event) => event.currentTarget.showPicker?.()}
+        // Typed digits would land unseen in the browser's order, such as month first.
+        onKeyDown={(event) => /^(\d|Backspace|Delete)$/.test(event.key) && event.preventDefault()}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={{
+          colorScheme: scheme,
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          opacity: 0,
+          cursor: 'pointer',
+          // Safari zooms the page in when a field's text is smaller than 16px.
+          fontSize: 16,
+        }}
+      />
+    </span>
   );
 }
