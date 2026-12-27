@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Expenses",
-    "slug": "expense-tracker",
+    "name": "Shol.Digital",
+    "slug": "shol-digital",
     "version": "2.0.0",
     "icon": "./assets/images/icon.png",
     "scheme": "expensetracker",

@@ -1,6 +1,6 @@
 # Notes for coding agents
 
-A household expense tracker: an Expo Router app built for the **web only** and installed as a PWA,
+Shol.Digital is a household expense tracker: an Expo Router app built for the **web only** and installed as a PWA,
 plus a small Python server on a home laptop. See README.md for the layout and commands.
 
 - Expo and React Native change between releases. Check the installed version's types or the docs for
@@ -10,6 +10,8 @@ plus a small Python server on a home laptop. See README.md for the layout and co
 - The app must keep working with no server: save locally first, sync afterwards.
 - Sync rules live in both `src/lib/household.ts` and `server/server.py`. Change them together.
   Phones update later than the server, so the server has to accept requests from older apps.
+- The app was first called Expenses. `expenses.local`, the `expense-tracker` command, its folders and
+  the database keep those names: changing the address would make every phone start over.
 - Stored field names and category ids are already on people's phones. Don't rename them.
 - In storage and in the sync messages `expenses` holds income too; `kind` tells them apart.
 - Entries made from a series get an id built from the series and the date (`occurrenceId`), so two

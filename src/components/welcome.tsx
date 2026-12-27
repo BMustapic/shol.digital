@@ -53,7 +53,12 @@ export function Welcome() {
       style={{ backgroundColor: colors.background }}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.content, { paddingTop: insets.top + Space.xxl }]}>
-      <Image source={icon} style={styles.icon} />
+      <View style={styles.brand}>
+        <Image source={icon} style={styles.icon} accessibilityLabel="Shol.Digital" />
+        <Txt variant="label" color="accent">
+          Your money. Your rules.
+        </Txt>
+      </View>
       <View style={styles.intro}>
         <Txt variant="title" accessibilityRole="header">
           Connect this phone
@@ -61,7 +66,7 @@ export function Welcome() {
         <Txt color="textSecondary" style={styles.centered}>
           {transactions.length > 0
             ? 'This phone was disconnected. Everything you saved is still here.'
-            : 'Everyone at home shares one list of expenses.'}
+            : 'Everyone at home shares one list of expenses and income.'}
         </Txt>
       </View>
 
@@ -121,7 +126,8 @@ const styles = StyleSheet.create({
     padding: Space.lg,
     gap: Space.lg,
   },
-  icon: { width: 72, height: 72, borderRadius: 18, alignSelf: 'center' },
+  brand: { alignItems: 'center', gap: Space.md },
+  icon: { width: 88, height: 88, borderRadius: 22 },
   intro: { alignItems: 'center', gap: Space.xs },
   centered: { textAlign: 'center' },
   form: { gap: Space.md },

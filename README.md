@@ -1,4 +1,6 @@
-# Expenses
+# Shol.Digital
+
+**Your money. Your rules.**
 
 A shared expense and income tracker for one household. An old laptop at home keeps the data, and
 each phone installs the app from it. It works on iPhone and Android, with no app store, account or
