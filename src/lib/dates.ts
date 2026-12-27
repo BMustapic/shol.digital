@@ -59,7 +59,7 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
-/** Date fields can hand over half-typed years, so check before saving. */
+/** Date fields can hand over dates outside their limits, so check before saving. */
 export function isDateBetween(dateKey: string, first: string, last: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey >= first && dateKey <= last;
 }
