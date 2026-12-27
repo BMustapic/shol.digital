@@ -11,6 +11,8 @@ export const Palette = {
     accent: '#4F55F1',
     accentSoft: '#E4E6FE',
     onAccent: '#FFFFFF',
+    /** Money coming in. */
+    positive: '#006C10',
     warning: '#F2A600',
     danger: '#C9302F',
     dangerFill: '#DC3C3D',
@@ -30,6 +32,7 @@ export const Palette = {
     accent: '#5D63F5',
     accentSoft: '#25284F',
     onAccent: '#FFFFFF',
+    positive: '#2FC145',
     warning: '#FBB315',
     danger: '#FF7A7A',
     dangerFill: '#DC3C3D',

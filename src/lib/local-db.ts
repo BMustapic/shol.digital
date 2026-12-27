@@ -1,10 +1,12 @@
-import type { DeviceState, Expense, Local, SettingRow } from './types';
+import type { DeviceState, Local, Recurring, SettingRow, Transaction } from './types';
 
 const NAME = 'expenses';
-const VERSION = 1;
+const VERSION = 2;
+const STORES = ['expenses', 'recurring', 'settings', 'device'];
 
 export type LocalData = {
-  expenses: Local<Expense>[];
+  transactions: Local<Transaction>[];
+  recurring: Local<Recurring>[];
   settings: Local<SettingRow>[];
   device: Partial<DeviceState>;
 };
@@ -12,10 +14,18 @@ export type LocalData = {
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('expenses', { keyPath: 'id' });
-      request.result.createObjectStore('settings', { keyPath: 'key' });
-      request.result.createObjectStore('device');
+    request.onupgradeneeded = (event) => {
+      const db = request.result;
+      if (event.oldVersion < 1) {
+        db.createObjectStore('expenses', { keyPath: 'id' }); // Holds income too.
+        db.createObjectStore('settings', { keyPath: 'key' });
+        db.createObjectStore('device');
+      }
+      if (event.oldVersion < 2) {
+        db.createObjectStore('recurring', { keyPath: 'id' });
+        // The server hid income from the first version of the app, so start over to receive it.
+        request.transaction?.objectStore('device').put(0, 'cursor');
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -36,7 +46,7 @@ export class LocalDb {
       // Lets a newer version of the app upgrade the database while this one is still open.
       db.onversionchange = () => db.close();
       return new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(['expenses', 'settings', 'device'], mode);
+        const tx = db.transaction(STORES, mode);
         const result = work(tx);
         tx.oncomplete = () => resolve(result());
         tx.onabort = () => reject(tx.error ?? new Error('Saving was interrupted'));
@@ -53,12 +63,19 @@ export class LocalDb {
 
   load(): Promise<LocalData> {
     return this.transaction('readonly', (tx) => {
-      const expenses = tx.objectStore('expenses').getAll();
+      const transactions = tx.objectStore('expenses').getAll();
+      const recurring = tx.objectStore('recurring').getAll();
       const settings = tx.objectStore('settings').getAll();
       const fields = tx.objectStore('device').getAllKeys();
       const values = tx.objectStore('device').getAll();
       return () => ({
-        expenses: expenses.result,
+        // Rows saved by the first version of the app don't have these two fields.
+        transactions: transactions.result.map((row) => ({
+          kind: 'expense',
+          recurringId: null,
+          ...row,
+        })),
+        recurring: recurring.result,
         settings: settings.result,
         device: Object.fromEntries(fields.result.map((f, i) => [f, values.result[i]])),
       });
@@ -67,12 +84,17 @@ export class LocalDb {
 
   /** Writes everything given, or nothing. */
   save(changes: {
-    expenses?: Local<Expense>[];
+    /** Ids of transactions to drop, before the others are written. */
+    removed?: string[];
+    transactions?: Local<Transaction>[];
+    recurring?: Local<Recurring>[];
     settings?: Local<SettingRow>[];
     device?: Partial<DeviceState>;
   }): Promise<void> {
     return this.transaction('readwrite', (tx) => {
-      for (const row of changes.expenses ?? []) tx.objectStore('expenses').put(row);
+      for (const id of changes.removed ?? []) tx.objectStore('expenses').delete(id);
+      for (const row of changes.transactions ?? []) tx.objectStore('expenses').put(row);
+      for (const row of changes.recurring ?? []) tx.objectStore('recurring').put(row);
       for (const row of changes.settings ?? []) tx.objectStore('settings').put(row);
       // Saved field by field, so a second open window can't overwrite the pairing with old values.
       for (const [field, value] of Object.entries(changes.device ?? {})) {

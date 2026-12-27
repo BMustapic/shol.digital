@@ -1,24 +1,43 @@
 import type { CategoryId } from '@/constants/categories';
 
-export type Expense = {
-  /** Made on the phone, so expenses can be added without the server. */
+export type Kind = 'expense' | 'income';
+
+type Entry = {
+  /** Made on the phone, so entries can be added without the server. */
   id: string;
+  kind: Kind;
   /** Always hundredths of the main unit, whatever the currency. Integers avoid rounding drift. */
   amountCents: number;
   category: CategoryId;
   note: string;
-  /** Local calendar day, YYYY-MM-DD. */
-  date: string;
   /** Name of the person who added it. */
   addedBy: string;
   createdAt: number;
-  /** Decides which version wins when two phones change the same expense. */
+  /** Decides which version wins when two phones change the same entry. */
   updatedAt: number;
-  /** Deleted expenses are kept as markers so the other phones learn about it. */
+  /** Deleted entries are kept as markers so the other phones learn about it. */
   deleted: boolean;
 };
 
-export type ExpenseInput = Pick<Expense, 'amountCents' | 'category' | 'note' | 'date'>;
+export type Transaction = Entry & {
+  /** Local calendar day, YYYY-MM-DD. */
+  date: string;
+  /** The series that created it, or null. */
+  recurringId: string | null;
+};
+
+export type Frequency = 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+
+/** A series. Phones turn it into ordinary transactions as each date arrives. */
+export type Recurring = Entry & {
+  frequency: Frequency;
+  /** The first date. The weekday or day of the month repeats from here. */
+  startDate: string;
+};
+
+type EntryInput = Pick<Entry, 'kind' | 'amountCents' | 'category' | 'note'>;
+export type TransactionInput = EntryInput & { date: string };
+export type RecurringInput = EntryInput & { frequency: Frequency; startDate: string };
 
 /** Settings the whole household shares. */
 export type SharedSettings = {
@@ -31,8 +50,12 @@ export type SettingRow = {
   [K in keyof SharedSettings]: { key: K; value: SharedSettings[K]; updatedAt: number };
 }[keyof SharedSettings];
 
-/** `dirty` marks a change the server has not confirmed yet. */
-export type Local<T> = T & { dirty: boolean };
+export type Local<T> = T & {
+  /** The server has not confirmed this version yet. */
+  dirty: boolean;
+  /** Created from a series on this phone and never sent, so it can still be redone. */
+  fresh?: boolean;
+};
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 

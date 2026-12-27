@@ -49,7 +49,9 @@ function Navigation() {
         contentStyle: { backgroundColor: colors.background },
       }}>
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="expense" options={{ presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="transaction" options={{ presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="recurring" options={{ presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="recurring-edit" options={{ presentation: 'fullScreenModal' }} />
       <Stack.Screen name="budget" options={{ presentation: 'fullScreenModal' }} />
       <Stack.Screen name="currency" options={{ presentation: 'fullScreenModal' }} />
     </Stack>
@@ -61,7 +63,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={styles.error}>
       <Text style={styles.errorTitle}>Something went wrong</Text>
-      <Text style={styles.errorText}>Your saved expenses are still on this phone.</Text>
+      <Text style={styles.errorText}>Everything you saved is still on this phone.</Text>
       <Text style={styles.errorText}>{error.message}</Text>
       <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
         <Text style={styles.retryText}>Try again</Text>

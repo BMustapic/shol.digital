@@ -1,6 +1,6 @@
 import { getCategory } from '@/constants/categories';
 
-import type { Expense } from './types';
+import type { Transaction } from './types';
 
 function cell(value: string): string {
   // A leading =, +, - or @ would run as a formula when the file is opened in Excel or Sheets.
@@ -8,16 +8,17 @@ function cell(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
-export function toCsv(expenses: Expense[], currency: string): string {
-  const rows = expenses.map((e) => [
+export function toCsv(entries: Transaction[], currency: string): string {
+  const rows = entries.map((e) => [
     e.date,
+    e.kind === 'income' ? 'Income' : 'Expense',
     (e.amountCents / 100).toFixed(2),
     currency,
     cell(getCategory(e.category).label),
     cell(e.note),
     cell(e.addedBy),
   ]);
-  return [['Date', 'Amount', 'Currency', 'Category', 'Note', 'Added by'], ...rows]
+  return [['Date', 'Type', 'Amount', 'Currency', 'Category', 'Note', 'Added by'], ...rows]
     .map((row) => row.join(','))
     .join('\r\n')
     .concat('\r\n');

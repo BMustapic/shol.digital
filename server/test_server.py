@@ -17,8 +17,20 @@ def expense(updated=1000, **changes):
     return {
         "id": str(uuid.uuid4()), "amountCents": 1250, "category": "groceries", "note": "Kruh 🥖",
         "date": "2026-03-09", "addedBy": "Ana", "createdAt": 1000, "updatedAt": updated,
-        "deleted": False, **changes,
+        "deleted": False, "kind": "expense", "recurringId": None, **changes,
     }  # fmt: skip
+
+
+def series(updated=1000, **changes):
+    return {
+        "id": str(uuid.uuid4()), "kind": "income", "amountCents": 200000, "category": "salary",
+        "note": "", "frequency": "monthly", "startDate": "2026-01-31", "addedBy": "Ana",
+        "createdAt": 1000, "updatedAt": updated, "deleted": False, **changes,
+    }  # fmt: skip
+
+
+def without(row, *fields):
+    return {k: v for k, v in row.items() if k not in fields}
 
 
 class ServerTest(unittest.TestCase):
@@ -53,9 +65,25 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 200, data)
         return data["token"]
 
-    def sync(self, token, expenses=(), settings=(), since=0, epoch=None):
-        body = {"since": since, "epoch": epoch, "expenses": list(expenses), "settings": list(settings)}
+    def sync(self, token, expenses=(), settings=(), since=0, epoch=None, recurring=()):
+        body = {
+            "version": 2, "since": since, "epoch": epoch, "expenses": list(expenses),
+            "settings": list(settings), "recurring": list(recurring),
+        }  # fmt: skip
         return self.post("/api/sync", body, token)
+
+    def old_sync(self, token, expenses=()):
+        """What the first release of the app sends."""
+        rows = [without(e, "kind", "recurringId") for e in expenses]
+        body = {"since": 0, "epoch": None, "expenses": rows, "settings": []}
+        return self.post("/api/sync", body, token)
+
+    def downgrade(self):
+        """Turns the database into one from the first release."""
+        with server.database() as db:
+            db.execute("ALTER TABLE expenses DROP COLUMN kind")
+            db.execute("ALTER TABLE expenses DROP COLUMN recurring_id")
+            db.execute("DROP TABLE recurring")
 
     def test_pairing(self):
         code = self.code()
@@ -114,6 +142,57 @@ class ServerTest(unittest.TestCase):
         self.sync(ivo, settings=[{**budget, "value": None, "updatedAt": 11}])
         self.assertIsNone(self.sync(ana)[1]["settings"][0]["value"])
 
+    def test_recurring_series_are_shared_and_latest_edit_wins(self):
+        ana, ivo = self.pair("Ana"), self.pair("Ivo")
+        rent = series()
+        self.sync(ana, recurring=[rent])
+        self.assertEqual(self.sync(ivo)[1]["recurring"], [rent])
+        stopped = {**rent, "deleted": True, "updatedAt": 3000}
+        self.sync(ivo, recurring=[stopped])
+        _, answer = self.sync(ana, recurring=[{**rent, "amountCents": 1, "updatedAt": 2000}])
+        self.assertEqual(answer["recurring"], [stopped])
+
+    def test_the_same_due_entry_from_two_phones_is_kept_once(self):
+        ana, ivo = self.pair("Ana"), self.pair("Ivo")
+        due = expense(updated=1, recurringId=str(uuid.uuid4()))
+        self.sync(ana, [due])
+        self.sync(ana, [{**due, "note": "Edited", "updatedAt": 2000}])
+        _, answer = self.sync(ivo, [due])
+        self.assertEqual([(e["id"], e["note"]) for e in answer["expenses"]], [(due["id"], "Edited")])
+
+    def test_old_apps_never_see_income_and_cannot_damage_new_fields(self):
+        old, new = self.pair("Ana"), self.pair("Ivo")
+        salary, rent = expense(kind="income"), expense(recurringId=str(uuid.uuid4()))
+        self.sync(new, [salary, rent])
+        _, seen = self.old_sync(old)
+        self.assertEqual([e["id"] for e in seen["expenses"]], [rent["id"]])
+        self.assertNotIn("recurring", seen)
+        self.assertEqual(self.old_sync(old, [{**rent, "note": "x", "updatedAt": 5000}])[0], 200)
+        added = expense()
+        self.assertEqual(self.old_sync(old, [added])[0], 200)
+        rows = {e["id"]: e for e in self.sync(new)[1]["expenses"]}
+        self.assertEqual(rows[rent["id"]]["recurringId"], rent["recurringId"])
+        self.assertEqual(rows[rent["id"]]["note"], "x")
+        self.assertEqual(rows[added["id"]], added)
+
+    def test_updating_keeps_data_from_the_first_release(self):
+        token, e = self.pair(), expense()
+        self.sync(token, [e])
+        self.downgrade()
+        server.initialise()
+        self.assertEqual(self.sync(token)[1]["expenses"], [e])
+        self.assertEqual(self.sync(token, [expense(kind="income")])[0], 200)
+
+    def test_restoring_a_backup_from_the_first_release(self):
+        token, e = self.pair(), expense()
+        self.sync(token, [e])
+        self.downgrade()
+        with redirect_stdout(io.StringIO()):
+            server.command_backup(Namespace(folder=None))
+            server.initialise()
+            server.command_restore(Namespace(file=str(next(server.BACKUP_DIR.iterdir()))))
+        self.assertEqual(self.sync(token)[1]["expenses"], [e])
+
     def test_one_invalid_row_saves_nothing(self):
         token = self.pair()
         for bad in (
@@ -122,6 +201,9 @@ class ServerTest(unittest.TestCase):
         ):  # fmt: skip
             self.assertEqual(self.sync(token, [expense(), expense(**bad)])[0], 400, bad)
         self.assertEqual(self.sync(token)[1]["expenses"], [])
+        for bad in ({"frequency": "daily"}, {"startDate": "x"}, {"kind": "gift"}):
+            self.assertEqual(self.sync(token, recurring=[series(**bad)])[0], 400, bad)
+        self.assertEqual(self.sync(token, [expense(kind=None)])[0], 400)
         bad_setting = {"key": "theme", "value": "dark", "updatedAt": 1}
         self.assertEqual(self.sync(token, settings=[bad_setting])[0], 400)
 

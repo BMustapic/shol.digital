@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { TabScreen } from '@/components/screen';
+import { REPEAT_ICON } from '@/components/transaction-row';
 import { Card, Chip, Row, Txt } from '@/components/ui';
 import { Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
@@ -21,16 +22,16 @@ const THEMES: { value: ThemePreference; label: string }[] = [
 
 export default function SettingsScreen() {
   const today = useToday();
-  const { expenses, settings, setTheme, name, sync, syncNow } = useStore();
+  const { transactions, recurring, settings, setTheme, name, sync, syncNow } = useStore();
   const { currency, monthlyBudgetCents, theme } = settings;
 
   const onExport = async () => {
-    if (expenses.length === 0) {
-      showError('Nothing to export', 'Add an expense first.');
+    if (transactions.length === 0) {
+      showError('Nothing to export', 'Add an expense or income first.');
       return;
     }
     try {
-      await exportCsv(toCsv(expenses, currency), `expenses-${today}.csv`);
+      await exportCsv(toCsv(transactions, currency), `expenses-${today}.csv`);
     } catch {
       showError('Export failed', 'The file could not be saved. Please try again.');
     }
@@ -63,6 +64,12 @@ export default function SettingsScreen() {
           label="Monthly budget"
           value={monthlyBudgetCents === null ? 'Not set' : formatMoney(monthlyBudgetCents, currency)}
           onPress={() => router.push('/budget')}
+        />
+        <Row
+          icon={REPEAT_ICON}
+          label="Recurring"
+          value={recurring.length === 0 ? 'None' : String(recurring.length)}
+          onPress={() => router.push('/recurring')}
         />
         <Row
           icon={{ ios: 'banknote', android: 'payments', web: 'payments' }}

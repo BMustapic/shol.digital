@@ -1,13 +1,17 @@
 # Expenses
 
-A shared expense tracker for one household. A laptop at home keeps the data, and each phone installs
+A shared tracker for one household's expenses and income. A laptop at home keeps the data, and each phone installs
 the app from it as a web app (PWA). It works on iPhone and Android without an app store.
 
 - **Home network only.** The laptop answers private IPv4 addresses and nothing else.
 - **Works away from home.** Every phone has a full copy. Changes sync when it is back on your Wi-Fi.
-- **Everything is shared:** expenses, budget and currency. Each expense shows who added it. The
+- **Everything is shared:** expenses, income, recurring entries, budget and currency. Each entry
+  shows who added it. The
   light or dark theme is chosen per phone and follows the device by default.
-- If two people change the same expense, the latest edit wins.
+- If two people change the same entry, the latest edit wins.
+- **Recurring entries** (weekly, every 2 weeks, monthly or yearly) are added by the phones on their
+  date, or the next time the app is opened. Each one can be edited or deleted on its own. Editing
+  the series changes only the entries still to come.
 
 ## Set up the laptop
 
@@ -69,6 +73,7 @@ npm run package        # builds release/expense-server.tar.gz
 | `src/app` | Screens. Each file is a route. |
 | `src/components`, `src/constants` | Interface parts, theme and categories |
 | `src/lib/household.ts` | The phone's data and syncing |
+| `src/lib/recurrence.ts` | Dates and entries of recurring series |
 | `src/lib/local-db.ts` | Storage on the phone (IndexedDB) |
 | `public`, `scripts` | What makes it installable and work offline |
 | `server` | Server, its tests, the installer and the web server configuration |

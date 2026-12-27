@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { type Api, ServerError, type SyncRequest, type SyncResponse, UnreachableError } from '../api';
 import { Household } from '../household';
 import { LocalDb } from '../local-db';
-import type { Expense, ExpenseInput } from '../types';
+import type { RecurringInput, Transaction, TransactionInput } from '../types';
 
 globalThis.structuredClone ??= (v) => JSON.parse(JSON.stringify(v));
 
@@ -31,7 +31,7 @@ class FakeServer implements Api {
     if ((request.epoch && request.epoch !== this.epoch) || request.since > this.rev) {
       return { reset: true, epoch: this.epoch };
     }
-    const sent = [...request.expenses, ...request.settings].map((row) => {
+    const sent = [...request.expenses, ...request.recurring, ...request.settings].map((row) => {
       const id = 'id' in row ? row.id : row.key;
       const old = this.rows.get(id);
       if (!old || old.row.updatedAt < row.updatedAt) this.rows.set(id, { row, rev: ++this.rev });
@@ -44,13 +44,15 @@ class FakeServer implements Api {
     return {
       epoch: this.epoch,
       cursor,
-      expenses: all.filter((r) => 'id' in r),
+      expenses: all.filter((r) => 'date' in r),
+      recurring: all.filter((r) => 'frequency' in r),
       settings: all.filter((r) => 'key' in r),
     };
   }
 }
 
-const lunch: ExpenseInput = {
+const lunch: TransactionInput = {
+  kind: 'expense',
   amountCents: 1250,
   category: 'eating_out',
   note: 'Lunch',
@@ -66,7 +68,7 @@ const phone = async (name = 'Ana', currency = 'EUR') => {
   await household.pair('1234', name);
   return { household, reopen: () => Household.open(db, server, currency) };
 };
-const amounts = (h: Household) => h.getSnapshot().expenses.map((e: Expense) => e.amountCents);
+const amounts = (h: Household) => h.getSnapshot().transactions.map((e: Transaction) => e.amountCents);
 
 beforeEach(() => {
   server = new FakeServer();
@@ -75,7 +77,7 @@ beforeEach(() => {
 test('works away from home, survives a restart, and syncs later', async () => {
   const ana = await phone();
   server.online = false;
-  await ana.household.addExpense(lunch);
+  await ana.household.addTransaction(lunch);
   await ana.household.sync();
   expect(ana.household.getSnapshot().sync).toMatchObject({ status: 'away', pending: 1 });
 
@@ -86,20 +88,20 @@ test('works away from home, survives a restart, and syncs later', async () => {
   expect(restarted.getSnapshot().sync).toMatchObject({ status: 'synced', pending: 0 });
 
   const ivo = await phone('Ivo');
-  expect(ivo.household.getSnapshot().expenses).toMatchObject([{ ...lunch, addedBy: 'Ana' }]);
+  expect(ivo.household.getSnapshot().transactions).toMatchObject([{ ...lunch, addedBy: 'Ana' }]);
 });
 
 test('an edit made while a sync is running is not lost', async () => {
   const { household } = await phone();
-  await household.addExpense(lunch);
+  await household.addTransaction(lunch);
   await household.sync();
-  const [{ id }] = household.getSnapshot().expenses;
+  const [{ id }] = household.getSnapshot().transactions;
 
   server.onSync = async () => {
     server.onSync = null;
-    await household.updateExpense(id, { ...lunch, amountCents: 2 });
+    await household.updateTransaction(id, { ...lunch, amountCents: 2 });
   };
-  await household.updateExpense(id, { ...lunch, amountCents: 1 });
+  await household.updateTransaction(id, { ...lunch, amountCents: 1 });
   await household.sync();
   expect(amounts(household)).toEqual([2]);
   expect(server.rows.get(id)?.row.amountCents).toBe(2);
@@ -108,16 +110,16 @@ test('an edit made while a sync is running is not lost', async () => {
 
 test('two offline edits: the later one wins on both phones', async () => {
   const ana = (await phone('Ana')).household;
-  await ana.addExpense(lunch);
+  await ana.addTransaction(lunch);
   await ana.sync();
   const ivo = (await phone('Ivo')).household;
-  const [{ id }] = ivo.getSnapshot().expenses;
+  const [{ id }] = ivo.getSnapshot().transactions;
 
   server.online = false;
-  await ana.updateExpense(id, { ...lunch, amountCents: 111 });
+  await ana.updateTransaction(id, { ...lunch, amountCents: 111 });
   await ana.sync();
   await new Promise((r) => setTimeout(r, 5));
-  await ivo.updateExpense(id, { ...lunch, amountCents: 222 });
+  await ivo.updateTransaction(id, { ...lunch, amountCents: 222 });
   await ivo.sync();
   server.online = true;
   await ivo.sync();
@@ -127,10 +129,10 @@ test('two offline edits: the later one wins on both phones', async () => {
 
 test('deleting reaches the other phone', async () => {
   const ana = (await phone('Ana')).household;
-  await ana.addExpense(lunch);
+  await ana.addTransaction(lunch);
   await ana.sync();
   const ivo = (await phone('Ivo')).household;
-  await ivo.deleteExpense(ivo.getSnapshot().expenses[0].id);
+  await ivo.deleteTransaction(ivo.getSnapshot().transactions[0].id);
   await ivo.sync();
   await ana.sync();
   expect(amounts(ana)).toEqual([]);
@@ -138,11 +140,11 @@ test('deleting reaches the other phone', async () => {
 
 test('an edit wins over what it replaces even when this phone has a slow clock', async () => {
   const { household } = await phone();
-  await household.addExpense(lunch);
+  await household.addTransaction(lunch);
   await household.sync();
-  const [e] = household.getSnapshot().expenses;
+  const [e] = household.getSnapshot().transactions;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(e.updatedAt - 60_000);
-  await household.updateExpense(e.id, { ...lunch, amountCents: 7 });
+  await household.updateTransaction(e.id, { ...lunch, amountCents: 7 });
   await household.sync();
   clock.mockRestore();
   expect(server.rows.get(e.id)?.row.amountCents).toBe(7);
@@ -150,7 +152,7 @@ test('an edit wins over what it replaces even when this phone has a slow clock',
 
 test('phones refill a server that lost its data', async () => {
   const { household } = await phone();
-  await household.addExpense(lunch);
+  await household.addTransaction(lunch);
   await household.sync();
   server.rows.clear();
   server.rev = 0;
@@ -162,7 +164,7 @@ test('phones refill a server that lost its data', async () => {
 
 test('a removed phone keeps its data and asks to pair again', async () => {
   const { household } = await phone();
-  await household.addExpense(lunch);
+  await household.addTransaction(lunch);
   await household.sync();
   server.paired = false;
   await household.sync();
@@ -191,8 +193,179 @@ test('the currency and budget are shared; the theme is not', async () => {
 
 test('only new changes are sent each time', async () => {
   const { household } = await phone();
-  await household.addExpense(lunch);
+  await household.addTransaction(lunch);
   await household.sync();
   await household.sync();
   expect(server.requests.at(-1)).toMatchObject({ expenses: [], settings: [], since: server.rev });
+});
+
+describe('recurring entries', () => {
+  const rent: RecurringInput = {
+    kind: 'expense',
+    amountCents: 60000,
+    category: 'bills',
+    note: 'Rent',
+    frequency: 'monthly',
+    startDate: '2026-01-31',
+  };
+  const list = (h: Household) =>
+    h.getSnapshot().transactions.map((t) => [t.date, t.amountCents] as const);
+  const setToday = (day: string) => jest.setSystemTime(new Date(`${day}T12:00:00`));
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: 0, doNotFake: ['setImmediate', 'setTimeout', 'queueMicrotask', 'nextTick'] });
+    setToday('2026-03-15');
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test('creates what is due now, then each new entry when its day comes', async () => {
+    const { household, reopen } = await phone();
+    await household.addRecurring(rent);
+    expect(list(household)).toEqual([['2026-02-28', 60000], ['2026-01-31', 60000]]);
+    await household.sync();
+    expect(household.getSnapshot().sync.pending).toBe(0);
+
+    setToday('2026-03-31');
+    const later = await reopen();
+    await later.sync();
+    expect(list(later)[0]).toEqual(['2026-03-31', 60000]);
+    expect(later.getSnapshot().sync.pending).toBe(0);
+  });
+
+  test('both phones creating the same entry gives one entry', async () => {
+    const ana = (await phone('Ana')).household;
+    await ana.addRecurring(rent);
+    await ana.sync();
+    const ivo = (await phone('Ivo')).household;
+    setToday('2026-04-30');
+    server.online = false;
+    await Promise.all([ana.sync(), ivo.sync()]);
+    expect(list(ana)).toHaveLength(4);
+    expect(list(ivo)).toEqual(list(ana));
+    server.online = true;
+    await ana.sync();
+    await ivo.sync();
+    await ana.sync();
+    expect(list(ivo)).toHaveLength(4);
+    expect(list(ivo)).toEqual(list(ana));
+    expect([...server.rows.values()].filter((r) => 'date' in r.row)).toHaveLength(4);
+  });
+
+  test('deleting or editing one entry sticks and leaves the rest alone', async () => {
+    const { household } = await phone();
+    await household.addRecurring(rent);
+    await household.sync();
+    const [feb, jan] = household.getSnapshot().transactions;
+    await household.deleteTransaction(feb.id);
+    await household.updateTransaction(jan.id, { ...lunch, amountCents: 5, date: jan.date });
+    await household.sync(); // Lets the sync that the change started finish first.
+    setToday('2026-04-01');
+    await household.sync();
+    expect(list(household)).toEqual([['2026-03-31', 60000], ['2026-01-31', 5]]);
+  });
+
+  test('changing the amount applies to later entries only', async () => {
+    const { household } = await phone();
+    await household.addRecurring(rent);
+    const [{ id }] = household.getSnapshot().recurring;
+    await household.updateRecurring(id, { ...rent, amountCents: 65000 });
+    await household.sync(); // Lets the sync that the change started finish first.
+    setToday('2026-04-01');
+    await household.sync();
+    expect(list(household).map(([, cents]) => cents)).toEqual([65000, 60000, 60000]);
+  });
+
+  test('an entry created while away follows a change the other person had already made', async () => {
+    const ana = (await phone('Ana')).household;
+    await ana.addRecurring(rent);
+    await ana.addRecurring({ ...rent, note: 'Gym', amountCents: 3000 });
+    await ana.sync();
+    const ivo = (await phone('Ivo')).household;
+    const id = (note: string) =>
+      ana.getSnapshot().recurring.find((r) => r.note === note)?.id ?? '';
+    await ana.updateRecurring(id('Rent'), { ...rent, amountCents: 65000 });
+    await ana.stopRecurring(id('Gym'));
+    await ana.sync();
+
+    server.online = false;
+    setToday('2026-03-31');
+    await ivo.sync();
+    expect(list(ivo).slice(0, 2).map(([, cents]) => cents).sort()).toEqual([3000, 60000]);
+    server.online = true;
+    await ivo.sync();
+    expect(list(ivo).filter(([date]) => date === '2026-03-31')).toEqual([['2026-03-31', 65000]]);
+    await ana.sync();
+    expect(list(ana)).toEqual(list(ivo));
+  });
+
+  test('a restored server gets history back unchanged, not redone with the new amount', async () => {
+    const { household } = await phone();
+    await household.addRecurring(rent);
+    await household.sync();
+    const [{ id }] = household.getSnapshot().recurring;
+    await household.updateRecurring(id, { ...rent, amountCents: 65000 });
+    await household.sync();
+    server.rows.clear();
+    server.rev = 0;
+    server.epoch = 'e2';
+    await household.sync();
+    const sent = [...server.rows.values()].filter((r) => 'date' in r.row);
+    expect(sent.map((r) => r.row.amountCents)).toEqual([60000, 60000]);
+  });
+
+  test('turning a single entry into a series does not count it twice', async () => {
+    const { household } = await phone();
+    await household.addTransaction({ ...lunch, date: '2026-03-10' });
+    const [{ id }] = household.getSnapshot().transactions;
+    await household.makeRecurring(id, { ...rent, startDate: '2026-03-10' });
+    await household.sync();
+    expect(list(household)).toEqual([['2026-03-10', 60000]]);
+  });
+
+  test('stopping keeps past entries and creates no more', async () => {
+    const { household } = await phone();
+    await household.addRecurring(rent);
+    await household.stopRecurring(household.getSnapshot().recurring[0].id);
+    setToday('2026-06-01');
+    await household.sync();
+    expect(household.getSnapshot().recurring).toEqual([]);
+    expect(list(household)).toHaveLength(2);
+  });
+});
+
+test('a change that cannot be stored is reported and not shown', async () => {
+  const { household } = await phone();
+  const put = jest.spyOn(LocalDb.prototype, 'save').mockRejectedValue(new Error('Disk full'));
+  await expect(household.addTransaction(lunch)).rejects.toThrow('Disk full');
+  put.mockRestore();
+  await household.sync();
+  expect(amounts(household)).toEqual([]);
+});
+
+test('updating from the first version keeps its data and fetches everything again', async () => {
+  globalThis.indexedDB = new IDBFactory();
+  await new Promise<void>((resolve) => {
+    const request = indexedDB.open('expenses', 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      const { kind, ...old } = lunch;
+      db.createObjectStore('expenses', { keyPath: 'id' }).put({
+        ...old, id: 'old', addedBy: 'Ana', createdAt: 1, updatedAt: 1, deleted: false, dirty: true,
+      }); // prettier-ignore
+      db.createObjectStore('settings', { keyPath: 'key' });
+      const device = db.createObjectStore('device');
+      device.put('token', 'token');
+      device.put('Ana', 'name');
+      device.put(7, 'cursor');
+    };
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+  });
+  const household = await Household.open(new LocalDb(), server, 'EUR');
+  expect(household.getSnapshot().transactions).toMatchObject([{ ...lunch, recurringId: null }]);
+  await household.sync();
+  expect(server.requests[0].since).toBe(0);
+  expect(server.rows.get('old')?.row.kind).toBe('expense');
 });

@@ -12,7 +12,12 @@ import { api } from '@/lib/api';
 import { Household, type Snapshot } from '@/lib/household';
 import { LocalDb } from '@/lib/local-db';
 import { isSupportedCurrency } from '@/lib/money';
-import type { ExpenseInput, SharedSettings, ThemePreference } from '@/lib/types';
+import type {
+  RecurringInput,
+  SharedSettings,
+  ThemePreference,
+  TransactionInput,
+} from '@/lib/types';
 
 /** How often to look for the other person's changes while the app is on screen. */
 const POLL_MS = 20_000;
@@ -20,9 +25,13 @@ const POLL_MS = 20_000;
 type Store = Snapshot & {
   pair: (code: string, name: string) => Promise<void>;
   syncNow: () => void;
-  addExpense: (input: ExpenseInput) => Promise<void>;
-  updateExpense: (id: string, input: ExpenseInput) => Promise<void>;
-  deleteExpense: (id: string) => Promise<void>;
+  addTransaction: (input: TransactionInput) => Promise<void>;
+  updateTransaction: (id: string, input: TransactionInput) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
+  addRecurring: (input: RecurringInput) => Promise<void>;
+  makeRecurring: (id: string, input: RecurringInput) => Promise<void>;
+  updateRecurring: (id: string, input: RecurringInput) => Promise<void>;
+  stopRecurring: (id: string) => Promise<void>;
   updateSettings: (changes: Partial<SharedSettings>) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
 };
@@ -74,9 +83,13 @@ export function useStore(): Store {
     ...snapshot,
     pair: (code, name) => household.pair(code, name),
     syncNow: () => void household.sync(),
-    addExpense: (input) => household.addExpense(input),
-    updateExpense: (id, input) => household.updateExpense(id, input),
-    deleteExpense: (id) => household.deleteExpense(id),
+    addTransaction: (input) => household.addTransaction(input),
+    updateTransaction: (id, input) => household.updateTransaction(id, input),
+    deleteTransaction: (id) => household.deleteTransaction(id),
+    addRecurring: (input) => household.addRecurring(input),
+    makeRecurring: (id, input) => household.makeRecurring(id, input),
+    updateRecurring: (id, input) => household.updateRecurring(id, input),
+    stopRecurring: (id) => household.stopRecurring(id),
     updateSettings: (changes) => household.updateSettings(changes),
     setTheme: (theme) => household.setTheme(theme),
   };

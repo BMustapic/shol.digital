@@ -1,22 +1,26 @@
 import { toCsv } from '../csv';
-import { addDays, addMonths, dayLabel, daysInMonth, fromDateKey, toDateKey } from '../dates';
+import { addDays, addMonths, dayLabel, daysInMonth, fromDateKey, shortDayLabel, toDateKey } from '../dates';
 import {
   budgetStatus,
   changeFromPreviousMonth,
   groupByDay,
   monthlyTotals,
-  searchExpenses,
+  net,
+  ofKind,
+  searchTransactions,
   totalsByCategory,
 } from '../summary';
-import type { Expense } from '../types';
+import type { Transaction } from '../types';
 
 let nextId = 1;
-const expense = (date: string, amountCents: number, extra: Partial<Expense> = {}): Expense => ({
+const expense = (date: string, amountCents: number, extra: Partial<Transaction> = {}): Transaction => ({
   id: String(nextId++),
   date,
   amountCents,
   category: 'groceries',
   note: '',
+  kind: 'expense',
+  recurringId: null,
   addedBy: 'Ana',
   createdAt: 0,
   updatedAt: 1,
@@ -43,6 +47,9 @@ describe('dates', () => {
     expect(dayLabel('2026-02-28', '2026-03-01')).toBe('Yesterday');
     expect(dayLabel('2026-03-02', '2026-03-09')).toBe('Monday, 2 March');
     expect(dayLabel('2025-12-31', '2026-03-09')).toBe('31 December 2025');
+    expect(shortDayLabel('2026-03-10', '2026-03-09')).toBe('Tomorrow');
+    expect(shortDayLabel('2026-12-31', '2026-03-09')).toBe('31 Dec');
+    expect(shortDayLabel('2027-01-10', '2026-12-27')).toBe('10 Jan 2027');
   });
 });
 
@@ -63,10 +70,11 @@ test('groupByDay totals each day', () => {
     expense('2026-03-02', 100),
     expense('2026-03-02', 250),
     expense('2026-03-01', 400),
+    expense('2026-03-01', 2000, { kind: 'income' }),
   ]);
-  expect(groups.map((g) => [g.date, g.cents, g.data.length])).toEqual([
-    ['2026-03-02', 350, 2],
-    ['2026-03-01', 400, 1],
+  expect(groups.map((g) => [g.date, g.netCents, g.data.length])).toEqual([
+    ['2026-03-02', -350, 2],
+    ['2026-03-01', 1600, 2],
   ]);
 });
 
@@ -128,21 +136,32 @@ test('search matches notes and category names, and combines with a category filt
     expense('2026-03-02', 1, { note: 'Konzum' }),
     expense('2026-03-02', 2, { note: 'Tram', category: 'transport' }),
   ];
-  expect(searchExpenses(list, ' KONZ ', null)).toHaveLength(1);
-  expect(searchExpenses(list, 'transp', null)).toHaveLength(1);
-  expect(searchExpenses(list, 'konz', 'transport')).toHaveLength(0);
-  expect(searchExpenses(list, '', 'transport')).toHaveLength(1);
+  expect(searchTransactions(list, ' KONZ ', null)).toHaveLength(1);
+  expect(searchTransactions(list, 'transp', null)).toHaveLength(1);
+  expect(searchTransactions(list, 'konz', 'transport')).toHaveLength(0);
+  expect(searchTransactions(list, '', 'transport')).toHaveLength(1);
+});
+
+test('income is kept apart from spending', () => {
+  const list = [
+    expense('2026-03-02', 200000, { kind: 'income', category: 'salary' }),
+    expense('2026-03-02', 5000),
+  ];
+  expect(net(list)).toBe(195000);
+  expect(ofKind(list, 'expense')).toEqual([list[1]]);
+  expect(searchTransactions(list, '', 'income')).toEqual([list[0]]);
+  expect(searchTransactions(list, 'salar', null)).toEqual([list[0]]);
 });
 
 test('CSV escapes quotes and disarms spreadsheet formulas', () => {
   const csv = toCsv(
-    [expense('2026-03-02', 1205, { note: 'Say "hi", ok' }), expense('2026-03-01', 5, { note: '=1+1' })],
+    [expense('2026-03-02', 1205, { note: 'Say "hi", ok' }), expense('2026-03-01', 5, { note: '=1+1', kind: 'income' })],
     'EUR'
   );
   expect(csv.split('\r\n')).toEqual([
-    'Date,Amount,Currency,Category,Note,Added by',
-    '2026-03-02,12.05,EUR,Groceries,"Say ""hi"", ok",Ana',
-    "2026-03-01,0.05,EUR,Groceries,'=1+1,Ana",
+    'Date,Type,Amount,Currency,Category,Note,Added by',
+    '2026-03-02,Expense,12.05,EUR,Groceries,"Say ""hi"", ok",Ana',
+    "2026-03-01,Income,0.05,EUR,Groceries,'=1+1,Ana",
     '',
   ]);
 });

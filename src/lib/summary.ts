@@ -2,23 +2,33 @@ import type { CategoryId } from '@/constants/categories';
 import { getCategory } from '@/constants/categories';
 
 import { addMonths, dayOfMonth, daysInMonth, monthOf } from './dates';
-import type { Expense } from './types';
+import type { Kind, Transaction } from './types';
 
-export function sum(expenses: Expense[]): number {
-  return expenses.reduce((total, e) => total + e.amountCents, 0);
+export function ofKind(entries: Transaction[], kind: Kind): Transaction[] {
+  return entries.filter((e) => e.kind === kind);
 }
 
-export function inMonth(expenses: Expense[], monthKey: string): Expense[] {
-  return expenses.filter((e) => monthOf(e.date) === monthKey);
+/** Adds amounts regardless of kind. Pick one kind first, or use `net`. */
+export function sum(entries: Transaction[]): number {
+  return entries.reduce((total, e) => total + e.amountCents, 0);
+}
+
+/** Income minus entries. */
+export function net(entries: Transaction[]): number {
+  return entries.reduce((t, e) => t + (e.kind === 'income' ? e.amountCents : -e.amountCents), 0);
+}
+
+export function inMonth(entries: Transaction[], monthKey: string): Transaction[] {
+  return entries.filter((e) => monthOf(e.date) === monthKey);
 }
 
 export type CategoryTotal = { category: CategoryId; cents: number; count: number; share: number };
 
 /** Largest first. `share` is 0–1 of the whole list. */
-export function totalsByCategory(expenses: Expense[]): CategoryTotal[] {
-  const total = sum(expenses);
+export function totalsByCategory(entries: Transaction[]): CategoryTotal[] {
+  const total = sum(entries);
   const groups = new Map<CategoryId, { cents: number; count: number }>();
-  for (const e of expenses) {
+  for (const e of entries) {
     const group = groups.get(e.category) ?? { cents: 0, count: 0 };
     group.cents += e.amountCents;
     group.count += 1;
@@ -29,28 +39,25 @@ export function totalsByCategory(expenses: Expense[]): CategoryTotal[] {
     .sort((a, b) => b.cents - a.cents);
 }
 
-export type DayGroup = { date: string; cents: number; data: Expense[] };
+export type DayGroup = { date: string; netCents: number; data: Transaction[] };
 
 /** Expects newest-first input, which is how the store keeps it. */
-export function groupByDay(expenses: Expense[]): DayGroup[] {
+export function groupByDay(entries: Transaction[]): DayGroup[] {
   const groups: DayGroup[] = [];
-  for (const e of expenses) {
+  for (const e of entries) {
     const last = groups.at(-1);
-    if (last?.date === e.date) {
-      last.data.push(e);
-      last.cents += e.amountCents;
-    } else {
-      groups.push({ date: e.date, cents: e.amountCents, data: [e] });
-    }
+    if (last?.date === e.date) last.data.push(e);
+    else groups.push({ date: e.date, netCents: 0, data: [e] });
   }
+  for (const group of groups) group.netCents = net(group.data);
   return groups;
 }
 
 /** Totals for `count` months ending at `lastMonth`, oldest first, including empty months. */
-export function monthlyTotals(expenses: Expense[], lastMonth: string, count: number) {
+export function monthlyTotals(entries: Transaction[], lastMonth: string, count: number) {
   const totals = new Map<string, number>();
   for (let i = count - 1; i >= 0; i--) totals.set(addMonths(lastMonth, -i), 0);
-  for (const e of expenses) {
+  for (const e of entries) {
     const month = monthOf(e.date);
     const current = totals.get(month);
     if (current !== undefined) totals.set(month, current + e.amountCents);
@@ -63,15 +70,15 @@ export function monthlyTotals(expenses: Expense[], lastMonth: string, count: num
  * days of the previous month, so the 5th isn't compared with a full month.
  * Returns null when there is nothing to compare with.
  */
-export function changeFromPreviousMonth(expenses: Expense[], monthKey: string, today: string) {
+export function changeFromPreviousMonth(entries: Transaction[], monthKey: string, today: string) {
   // On its last day a month is complete, so compare in full (28 days against 31, say).
   const partial = monthKey === monthOf(today) && dayOfMonth(today) < daysInMonth(monthKey);
-  let previous = inMonth(expenses, addMonths(monthKey, -1));
+  let previous = inMonth(entries, addMonths(monthKey, -1));
   if (previous.length === 0) return null;
   if (partial) {
     previous = previous.filter((e) => dayOfMonth(e.date) <= dayOfMonth(today));
   }
-  return { cents: sum(inMonth(expenses, monthKey)) - sum(previous), partial };
+  return { cents: sum(inMonth(entries, monthKey)) - sum(previous), partial };
 }
 
 export type BudgetStatus = {
@@ -97,14 +104,17 @@ export function budgetStatus(spent: number, budget: number, today: string): Budg
   };
 }
 
-export function searchExpenses(
-  expenses: Expense[],
+/** `filter` is a category, or 'income' for everything that came in. */
+export type Filter = CategoryId | 'income' | null;
+
+export function searchTransactions(
+  entries: Transaction[],
   query: string,
-  category: CategoryId | null
-): Expense[] {
+  filter: Filter
+): Transaction[] {
   const needle = query.trim().toLowerCase();
-  return expenses.filter((e) => {
-    if (category && e.category !== category) return false;
+  return entries.filter((e) => {
+    if (filter === 'income' ? e.kind !== 'income' : filter && e.category !== filter) return false;
     if (!needle) return true;
     return (
       e.note.toLowerCase().includes(needle) ||

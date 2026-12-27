@@ -10,7 +10,7 @@ import { Txt } from './ui';
 
 const PLOT_HEIGHT = 132;
 
-/** Spending per month. Tapping anywhere in a month's column selects it and shows its amount. */
+/** One bar per month. Tapping anywhere in a month's column selects it and shows its amount. */
 export function MonthChart({
   months,
   selected,

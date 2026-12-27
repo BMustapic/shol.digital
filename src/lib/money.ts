@@ -44,6 +44,11 @@ export function formatMoney(
   }).format(cents / 100);
 }
 
+/** Money in gets a plus; money out has no sign, as it is the usual case. */
+export function formatSigned(cents: number, currency: string): string {
+  return `${cents > 0 ? '+' : ''}${formatMoney(Math.abs(cents), currency)}`;
+}
+
 /**
  * Splits "€1,284.50" into "€1,284" / ".50" / "" so the decimals can be drawn smaller.
  * Uses a pattern because formatToParts is not available on every phone's JS engine.

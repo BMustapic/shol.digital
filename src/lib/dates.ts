@@ -48,6 +48,22 @@ export function monthName(monthKey: string): string {
   return MONTHS[Number(monthKey.slice(5, 7)) - 1];
 }
 
+export function weekdayName(dateKey: string): string {
+  return WEEKDAYS[fromDateKey(dateKey).getDay()];
+}
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st… */
+export function ordinal(n: number): string {
+  const teens = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teens ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
+/** Date fields can hand over half-typed years, so check before saving. */
+export function isDateBetween(dateKey: string, first: string, last: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey >= first && dateKey <= last;
+}
+
 export function monthShort(monthKey: string): string {
   return monthName(monthKey).slice(0, 3);
 }
@@ -58,12 +74,21 @@ export function monthLabel(monthKey: string, today: string): string {
   return year === today.slice(0, 4) ? monthName(monthKey) : `${monthName(monthKey)} ${year}`;
 }
 
-/** "Today", "Yesterday", "Monday, 9 March" or "9 March 2025". */
+/** "Today", "Yesterday", "Tomorrow", "Monday, 9 March" or "9 March 2025". */
 export function dayLabel(dateKey: string, today: string): string {
   if (dateKey === today) return 'Today';
   if (dateKey === addDays(today, -1)) return 'Yesterday';
+  if (dateKey === addDays(today, 1)) return 'Tomorrow';
   const dayAndMonth = `${dayOfMonth(dateKey)} ${monthName(dateKey)}`;
   const year = dateKey.slice(0, 4);
   if (year !== today.slice(0, 4)) return `${dayAndMonth} ${year}`;
-  return `${WEEKDAYS[fromDateKey(dateKey).getDay()]}, ${dayAndMonth}`;
+  return `${weekdayName(dateKey)}, ${dayAndMonth}`;
+}
+
+/** Like dayLabel but short enough for a crowded line: "31 Dec" or "10 Jan 2027". */
+export function shortDayLabel(dateKey: string, today: string): string {
+  if ([-1, 0, 1].some((days) => addDays(today, days) === dateKey)) return dayLabel(dateKey, today);
+  const dayAndMonth = `${dayOfMonth(dateKey)} ${monthShort(dateKey)}`;
+  const year = dateKey.slice(0, 4);
+  return year === today.slice(0, 4) ? dayAndMonth : `${dayAndMonth} ${year}`;
 }

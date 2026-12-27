@@ -2,7 +2,9 @@
 """Household server for the expense tracker. Uses only Python's standard library.
 
 Phones keep a full copy and work without this server. When they can reach it they send their
-changes and collect everyone else's. If two people change the same expense, the latest edit wins.
+changes and collect everyone else's. If two people change the same entry, the latest edit wins.
+
+The "expenses" table and field also hold income; the name is kept because phones already use it.
 """
 
 import argparse
@@ -48,7 +50,9 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL,
-  rev INTEGER NOT NULL
+  rev INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'expense',
+  recurring_id TEXT
 );
 CREATE INDEX IF NOT EXISTS expenses_by_rev ON expenses (rev);
 CREATE TABLE IF NOT EXISTS settings (
@@ -57,7 +61,26 @@ CREATE TABLE IF NOT EXISTS settings (
   updated_at INTEGER NOT NULL,
   rev INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recurring (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  category TEXT NOT NULL,
+  note TEXT NOT NULL,
+  frequency TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  added_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted INTEGER NOT NULL,
+  rev INTEGER NOT NULL
+);
 """
+
+# Columns added after the first release, for databases and backups made before then.
+ADDED_COLUMNS = {
+    "expenses": {"kind": "TEXT NOT NULL DEFAULT 'expense'", "recurring_id": "TEXT"},
+}
 
 
 class ApiError(Exception):
@@ -93,6 +116,11 @@ def initialise():
     conn.executescript(SCHEMA)
     conn.close()
     with database() as db:
+        for table, columns in ADDED_COLUMNS.items():
+            existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+            for column, definition in columns.items():
+                if column not in existing:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         defaults = {
             # Identifies this copy of the data. Phones upload everything again when it changes.
             "epoch": secrets.token_hex(8),
@@ -131,16 +159,36 @@ def is_day(value):
 MAX_TIME = 10**14
 MAX_CENTS = 99_999_999_999
 
-EXPENSE_RULES = {
-    "id": lambda v: is_text(v, r"[0-9a-f-]{36}"),
+
+
+def is_id(value):
+    return is_text(value, r"[0-9a-f-]{36}")
+
+
+def is_kind(value):
+    return value in ("expense", "income")
+
+
+COMMON_RULES = {
+    "id": is_id,
+    "kind": is_kind,
     "amountCents": lambda v: is_int(v, 1, MAX_CENTS),
     "category": lambda v: is_text(v, r"[a-z_]{1,32}"),
     "note": lambda v: is_text(v, r".{0,200}"),
-    "date": is_day,
     "addedBy": lambda v: is_text(v, r".{1,40}"),
     "createdAt": lambda v: is_int(v, 0, MAX_TIME),
     "updatedAt": lambda v: is_int(v, 1, MAX_TIME),
     "deleted": lambda v: isinstance(v, bool),
+}
+EXPENSE_RULES = {
+    **COMMON_RULES,
+    "date": is_day,
+    "recurringId": lambda v: v is None or is_id(v),
+}
+RECURRING_RULES = {
+    **COMMON_RULES,
+    "startDate": is_day,
+    "frequency": lambda v: v in ("weekly", "biweekly", "monthly", "yearly"),
 }
 SETTING_RULES = {
     "currency": lambda v: is_text(v, r"[A-Z]{3}"),
@@ -148,12 +196,14 @@ SETTING_RULES = {
 }
 
 
-def check_expense(row):
+def check_row(row, rules, optional=()):
     if not isinstance(row, dict):
-        raise ApiError(400, "Expense is not an object")
-    for field, valid in EXPENSE_RULES.items():
+        raise ApiError(400, "Entry is not an object")
+    for field, valid in rules.items():
+        if field not in row and field in optional:
+            continue
         if field not in row or not valid(row[field]):
-            raise ApiError(400, f"Expense has an invalid {field}")
+            raise ApiError(400, f"Entry has an invalid {field}")
 
 
 def check_setting(row):
@@ -210,33 +260,91 @@ def pair(body):
 # --- Sync ---------------------------------------------------------------------------------------
 
 
-def expense_json(r):
-    return {
-        "id": r["id"],
-        "amountCents": r["amount_cents"],
-        "category": r["category"],
-        "note": r["note"],
-        "date": r["date"],
-        "addedBy": r["added_by"],
-        "createdAt": r["created_at"],
-        "updatedAt": r["updated_at"],
-        "deleted": bool(r["deleted"]),
-    }
+# Phones say which version they speak. Version 1 apps know nothing about income and would count it as
+# spending, so it is left out for them. They fetch everything again when they are updated.
+FULL_VERSION = 2
+
+# Each synced table: the column in the database and the field phones use.
+EXPENSE_COLUMNS = {
+    "id": "id",
+    "amount_cents": "amountCents",
+    "category": "category",
+    "note": "note",
+    "date": "date",
+    "added_by": "addedBy",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
+    "deleted": "deleted",
+    "kind": "kind",
+    "recurring_id": "recurringId",
+}
+RECURRING_COLUMNS = {
+    "id": "id",
+    "kind": "kind",
+    "amount_cents": "amountCents",
+    "category": "category",
+    "note": "note",
+    "frequency": "frequency",
+    "start_date": "startDate",
+    "added_by": "addedBy",
+    "created_at": "createdAt",
+    "updated_at": "updatedAt",
+    "deleted": "deleted",
+}
+SETTING_COLUMNS = {"key": "key", "value": "value", "updated_at": "updatedAt"}
+KEPT_ON_UPDATE = {"id", "key", "added_by", "created_at", "recurring_id"}
 
 
-def setting_json(r):
-    return {"key": r["key"], "value": json.loads(r["value"]), "updatedAt": r["updated_at"]}
+def to_json(row, columns):
+    data = {field: row[column] for column, field in columns.items()}
+    if "deleted" in data:
+        data["deleted"] = bool(data["deleted"])
+    return data
+
+
+def store(db, table, columns, rows, since, rev):
+    """Saves the rows that are newer than ours. Returns the new revision and what to answer."""
+    key = next(iter(columns))
+    answer = {}
+    for row in rows:
+        old = db.execute(
+            f"SELECT updated_at FROM {table} WHERE {key} = ?", (row[columns[key]],)
+        ).fetchone()
+        if old is None or old["updated_at"] < row["updatedAt"]:
+            rev += 1
+            # Fields an older app doesn't know about are left as they are.
+            values = {c: row[f] for c, f in columns.items() if f in row} | {"rev": rev}
+            updates = ", ".join(f"{c} = excluded.{c}" for c in values if c not in KEPT_ON_UPDATE)
+            db.execute(
+                f"""INSERT INTO {table} ({", ".join(values)})
+                    VALUES ({", ".join("?" * len(values))})
+                    ON CONFLICT ({key}) DO UPDATE SET {updates}""",
+                list(values.values()),
+            )
+        # Always answer with the winning version, even if this phone's change lost.
+        answer[row[columns[key]]] = db.execute(
+            f"SELECT * FROM {table} WHERE {key} = ?", (row[columns[key]],)
+        ).fetchone()
+    for row in db.execute(f"SELECT * FROM {table} WHERE rev > ?", (since,)):
+        answer[row[key]] = row
+    return rev, [to_json(row, columns) for row in answer.values()]
 
 
 def sync(token, body):
+    version = body.get("version", 1)
     expenses, settings = body.get("expenses"), body.get("settings")
+    recurring = body.get("recurring", [])
     since, epoch = body.get("since"), body.get("epoch")
-    if not isinstance(expenses, list) or not isinstance(settings, list):
+    if not all(isinstance(rows, list) for rows in (expenses, settings, recurring)):
         raise ApiError(400, "Missing changes")
-    if not is_int(since, 0, 2**53) or not (epoch is None or isinstance(epoch, str)):
+    if not is_int(version, 1, 10**6) or not is_int(since, 0, 2**53):
+        raise ApiError(400, "Invalid position")
+    if not (epoch is None or isinstance(epoch, str)):
         raise ApiError(400, "Invalid position")
     for row in expenses:
-        check_expense(row)
+        check_row(row, EXPENSE_RULES, optional=("kind", "recurringId"))
+    for row in recurring:
+        check_row(row, RECURRING_RULES)
     for row in settings:
         check_setting(row)
 
@@ -255,51 +363,23 @@ def sync(token, body):
             # The database was restored or replaced: ask for a full copy so nothing is lost.
             return {"reset": True, "epoch": current_epoch}
 
-        changed_expenses, changed_settings = {}, {}
-        for e in expenses:
-            old = db.execute("SELECT updated_at FROM expenses WHERE id = ?", (e["id"],)).fetchone()
-            if old is None or old["updated_at"] < e["updatedAt"]:
-                rev += 1
-                db.execute(
-                    """INSERT INTO expenses VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                       ON CONFLICT (id) DO UPDATE SET
-                         amount_cents = excluded.amount_cents, category = excluded.category,
-                         note = excluded.note, date = excluded.date,
-                         updated_at = excluded.updated_at, deleted = excluded.deleted,
-                         rev = excluded.rev""",
-                    (
-                        e["id"], e["amountCents"], e["category"], e["note"], e["date"],
-                        e["addedBy"], e["createdAt"], e["updatedAt"], int(e["deleted"]), rev,
-                    ),
-                )  # fmt: skip
-            # Always answer with the winning version, even if this phone's change lost.
-            changed_expenses[e["id"]] = db.execute(
-                "SELECT * FROM expenses WHERE id = ?", (e["id"],)
-            ).fetchone()
-        for s in settings:
-            old = db.execute("SELECT updated_at FROM settings WHERE key = ?", (s["key"],)).fetchone()
-            if old is None or old["updated_at"] < s["updatedAt"]:
-                rev += 1
-                db.execute(
-                    "INSERT OR REPLACE INTO settings VALUES (?, ?, ?, ?)",
-                    (s["key"], json.dumps(s["value"]), s["updatedAt"], rev),
-                )
-            changed_settings[s["key"]] = db.execute(
-                "SELECT * FROM settings WHERE key = ?", (s["key"],)
-            ).fetchone()
+        settings = [{**s, "value": json.dumps(s["value"])} for s in settings]
+        rev, expenses = store(db, "expenses", EXPENSE_COLUMNS, expenses, since, rev)
+        rev, recurring = store(db, "recurring", RECURRING_COLUMNS, recurring, since, rev)
+        rev, settings = store(db, "settings", SETTING_COLUMNS, settings, since, rev)
         db.execute("UPDATE meta SET value = ? WHERE key = 'rev'", (str(rev),))
 
-        for r in db.execute("SELECT * FROM expenses WHERE rev > ?", (since,)):
-            changed_expenses[r["id"]] = r
-        for r in db.execute("SELECT * FROM settings WHERE rev > ?", (since,)):
-            changed_settings[r["key"]] = r
-
-    return {
+    answer = {
         "epoch": current_epoch,
         "cursor": rev,
-        "expenses": [expense_json(r) for r in changed_expenses.values()],
-        "settings": [setting_json(r) for r in changed_settings.values()],
+        "expenses": expenses,
+        "settings": [{**s, "value": json.loads(s["value"])} for s in settings],
     }
+    if version < FULL_VERSION:
+        answer["expenses"] = [e for e in expenses if e["kind"] == "expense"]
+    else:
+        answer["recurring"] = recurring
+    return answer
 
 
 # --- HTTP ---------------------------------------------------------------------------------------
@@ -437,10 +517,11 @@ def command_restore(args):
     before = DB_PATH.with_name(f"before-restore-{datetime.now():%Y%m%d-%H%M%S}.db")
     copy_database(DB_PATH, before)
     copy_database(source, DB_PATH)
+    initialise()  # The backup may come from an older version.
     with database() as db:
         # A new epoch makes every phone send its full copy, which fills in anything newer.
         db.execute("UPDATE meta SET value = ? WHERE key = 'epoch'", (secrets.token_hex(8),))
-    print(f"Restored {count} expenses. The previous data was kept as {before}")
+    print(f"Restored {count} entries. The previous data was kept as {before}")
 
 
 def main():

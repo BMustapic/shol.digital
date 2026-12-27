@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { ScrollView, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ExpenseRow } from '@/components/expense-row';
+import { TransactionRow } from '@/components/transaction-row';
 import { Chip, EmptyState, Icon, RoundButton, Txt } from '@/components/ui';
-import { CATEGORIES, type CategoryId } from '@/constants/categories';
+import { CATEGORIES } from '@/constants/categories';
 import { Font, MaxWidth, Radius, Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { dayLabel } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
-import { groupByDay, searchExpenses } from '@/lib/summary';
+import { formatSigned } from '@/lib/money';
+import { type Filter, groupByDay, searchTransactions } from '@/lib/summary';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -18,11 +18,11 @@ export default function TransactionsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const today = useToday();
-  const { expenses, settings } = useStore();
+  const { transactions, settings } = useStore();
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<CategoryId | null>(null);
+  const [filter, setFilter] = useState<Filter>(null);
 
-  const days = groupByDay(searchExpenses(expenses, query, category));
+  const days = groupByDay(searchTransactions(transactions, query, filter));
 
   return (
     <View
@@ -36,11 +36,11 @@ export default function TransactionsScreen() {
             Transactions
           </Txt>
           <RoundButton
-            label="Add expense"
+            label="Add entry"
             icon={{ ios: 'plus', android: 'add', web: 'add' }}
             background="accent"
             color="onAccent"
-            onPress={() => router.push('/expense')}
+            onPress={() => router.push('/transaction')}
           />
         </View>
         <View style={[styles.search, { backgroundColor: colors.control }]}>
@@ -50,7 +50,7 @@ export default function TransactionsScreen() {
             color="textSecondary"
           />
           <TextInput
-            accessibilityLabel="Search expenses"
+            accessibilityLabel="Search transactions"
             value={query}
             onChangeText={setQuery}
             placeholder="Search"
@@ -70,13 +70,18 @@ export default function TransactionsScreen() {
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.chips}>
-          <Chip label="All" selected={category === null} onPress={() => setCategory(null)} />
-          {CATEGORIES.map((c) => (
+          <Chip label="All" selected={filter === null} onPress={() => setFilter(null)} />
+          <Chip
+            label="Income"
+            selected={filter === 'income'}
+            onPress={() => setFilter(filter === 'income' ? null : 'income')}
+          />
+          {CATEGORIES.expense.map((c) => (
             <Chip
               key={c.id}
               label={c.label}
-              selected={category === c.id}
-              onPress={() => setCategory(category === c.id ? null : c.id)}
+              selected={filter === c.id}
+              onPress={() => setFilter(filter === c.id ? null : c.id)}
             />
           ))}
         </ScrollView>
@@ -84,7 +89,7 @@ export default function TransactionsScreen() {
 
       <SectionList
         sections={days}
-        keyExtractor={(expense) => expense.id}
+        keyExtractor={(transaction) => transaction.id}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -95,7 +100,7 @@ export default function TransactionsScreen() {
               {dayLabel(section.date, today)}
             </Txt>
             <Txt variant="label" color="textSecondary">
-              {formatMoney(section.cents, settings.currency)}
+              {formatSigned(section.netCents, settings.currency)}
             </Txt>
           </View>
         )}
@@ -107,12 +112,12 @@ export default function TransactionsScreen() {
               index === 0 && styles.firstItem,
               index === section.data.length - 1 && styles.lastItem,
             ]}>
-            <ExpenseRow expense={item} />
+            <TransactionRow transaction={item} />
           </View>
         )}
         ListEmptyComponent={
-          expenses.length === 0 ? (
-            <EmptyState title="No expenses yet" message="Tap + to record your first one." />
+          transactions.length === 0 ? (
+            <EmptyState title="Nothing here yet" message="Tap + to record your first expense or income." />
           ) : (
             <EmptyState title="Nothing found" message="Try another word or category." />
           )

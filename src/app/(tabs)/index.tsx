@@ -3,13 +3,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BudgetMeter } from '@/components/budget-meter';
-import { ExpenseRow } from '@/components/expense-row';
+import { REPEAT_ICON, TransactionRow } from '@/components/transaction-row';
 import { Card, EmptyState, HeroAmount, RoundButton, Txt } from '@/components/ui';
 import { MaxWidth, Radius, Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
-import { dayLabel, monthName, monthOf } from '@/lib/dates';
-import { formatMoney } from '@/lib/money';
-import { budgetStatus, inMonth, sum } from '@/lib/summary';
+import { shortDayLabel, monthName, monthOf } from '@/lib/dates';
+import { formatMoney, formatSigned } from '@/lib/money';
+import { budgetStatus, inMonth, net, ofKind, sum } from '@/lib/summary';
 import { syncText } from '@/lib/sync-text';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
@@ -20,10 +20,13 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const today = useToday();
-  const { expenses, settings, sync } = useStore();
+  const { transactions, settings, sync } = useStore();
   const { currency, monthlyBudgetCents } = settings;
 
-  const spent = sum(inMonth(expenses, monthOf(today)));
+  const thisMonth = inMonth(transactions, monthOf(today));
+  const spent = sum(ofKind(thisMonth, 'expense'));
+  const income = sum(ofKind(thisMonth, 'income'));
+  const left = net(thisMonth);
   const budget =
     monthlyBudgetCents === null ? null : budgetStatus(spent, monthlyBudgetCents, today);
 
@@ -60,7 +63,7 @@ export default function HomeScreen() {
             icon={{ ios: 'plus', android: 'add', web: 'add' }}
             background="accent"
             color="onAccent"
-            onPress={() => router.push('/expense')}
+            onPress={() => router.push('/transaction')}
           />
           <RoundButton
             caption
@@ -71,10 +74,10 @@ export default function HomeScreen() {
           />
           <RoundButton
             caption
-            label="Insights"
-            icon={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }}
+            label="Recurring"
+            icon={REPEAT_ICON}
             background="heroControl"
-            onPress={() => router.navigate('/insights')}
+            onPress={() => router.push('/recurring')}
           />
         </View>
       </View>
@@ -85,23 +88,23 @@ export default function HomeScreen() {
             {syncText(sync)}
           </Txt>
         )}
-        {expenses.length === 0 ? (
+        {transactions.length === 0 ? (
           <Card>
             <EmptyState
-              title="No expenses yet"
-              message="Tap Add to record your first one. It takes a few seconds."
+              title="Nothing here yet"
+              message="Tap Add to record your first expense or income."
             />
           </Card>
         ) : (
           <Card style={styles.list}>
-            {expenses.slice(0, RECENT_COUNT).map((expense) => (
-              <ExpenseRow
-                key={expense.id}
-                expense={expense}
-                detail={dayLabel(expense.date, today)}
+            {transactions.slice(0, RECENT_COUNT).map((transaction) => (
+              <TransactionRow
+                key={transaction.id}
+                transaction={transaction}
+                detail={shortDayLabel(transaction.date, today)}
               />
             ))}
-            {expenses.length > RECENT_COUNT && (
+            {transactions.length > RECENT_COUNT && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => router.navigate('/transactions')}
@@ -109,6 +112,24 @@ export default function HomeScreen() {
                 <Txt variant="heading">See all</Txt>
               </Pressable>
             )}
+          </Card>
+        )}
+
+        {income > 0 && (
+          <Card style={styles.budget}>
+            <Txt variant="heading">{monthName(today)} so far</Txt>
+            <View style={styles.line}>
+              <Txt color="textSecondary">Income</Txt>
+              <Txt color="positive">{formatSigned(income, currency)}</Txt>
+            </View>
+            <View style={styles.line}>
+              <Txt color="textSecondary">Spent</Txt>
+              <Txt>{formatMoney(spent, currency)}</Txt>
+            </View>
+            <View style={styles.line}>
+              <Txt>{left >= 0 ? 'Left over' : 'Spent more than came in'}</Txt>
+              <Txt>{formatMoney(Math.abs(left), currency)}</Txt>
+            </View>
           </Card>
         )}
 

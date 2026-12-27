@@ -1,17 +1,23 @@
 import { Font } from '@/constants/theme';
 import { useTheme } from '@/store/theme';
 
-type DateFieldProps = { value: string; today: string; onChange: (date: string) => void };
+type DateFieldProps = {
+  value: string;
+  min?: string;
+  max?: string;
+  onChange: (date: string) => void;
+};
 
-/** The browser's own date picker. Future days are off. */
-export function DateField({ value, today, onChange }: DateFieldProps) {
+/** The browser's own date picker. Typed dates can still be out of range, so check before saving. */
+export function DateField({ value, min, max, onChange }: DateFieldProps) {
   const { scheme, colors } = useTheme();
   return (
     <input
       type="date"
       aria-label="Date"
       value={value}
-      max={today}
+      min={min}
+      max={max}
       onChange={(event) => event.target.value && onChange(event.target.value)}
       style={{
         colorScheme: scheme,

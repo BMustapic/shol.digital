@@ -36,7 +36,7 @@ export function CategoryBars({ totals }: { totals: CategoryTotal[] }) {
               />
               <View style={styles.line}>
                 <Txt variant="label" color="textSecondary">
-                  {count === 1 ? '1 expense' : `${count} expenses`}
+                  {count === 1 ? '1 entry' : `${count} entries`}
                 </Txt>
                 <Txt variant="label" color="textSecondary">
                   {percent}

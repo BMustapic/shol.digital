@@ -1,17 +1,22 @@
-import type { Expense, SettingRow } from './types';
+import type { Recurring, SettingRow, Transaction } from './types';
 
 const TIMEOUT_MS = 8000;
 
-export type SyncRequest = {
-  epoch: string | null;
-  since: number;
-  expenses: Expense[];
+/** Tells the server that this app understands income and recurring entries. */
+export const PROTOCOL_VERSION = 2;
+
+type Rows = {
+  /** Income too. The name is from the first version, which only had expenses. */
+  expenses: Transaction[];
+  recurring: Recurring[];
   settings: SettingRow[];
 };
 
+export type SyncRequest = Rows & { version: number; epoch: string | null; since: number };
+
 export type SyncResponse =
   | { reset: true; epoch: string }
-  | { reset?: false; epoch: string; cursor: number; expenses: Expense[]; settings: SettingRow[] };
+  | (Rows & { reset?: false; epoch: string; cursor: number });
 
 export type Api = {
   pair(code: string, name: string): Promise<{ token: string; name: string }>;

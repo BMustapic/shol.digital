@@ -221,6 +221,41 @@ export function Row({
   );
 }
 
+/** Two or three choices where exactly one is always picked. */
+export function Segments<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      style={[styles.segments, { backgroundColor: colors.control }]}>
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={option.label}
+            onPress={() => onChange(option.value)}
+            style={[styles.segment, selected && { backgroundColor: colors.accent }]}>
+            <Txt variant="label" color={selected ? 'onAccent' : 'text'}>
+              {option.label}
+            </Txt>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function EmptyState({ title, message }: { title: string; message: string }) {
   return (
     <View style={styles.empty}>
@@ -258,6 +293,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.md,
     paddingHorizontal: Space.lg,
+  },
+  segments: { flexDirection: 'row', borderRadius: Radius.pill, padding: Space.xs },
+  segment: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radius.pill,
   },
   empty: { alignItems: 'center', gap: Space.xs, padding: Space.xl },
 });

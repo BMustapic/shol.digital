@@ -43,7 +43,7 @@ export default function BudgetScreen() {
       }>
       <AmountInput label="Monthly budget" value={amount} onChange={setAmount} autoFocus />
       <Txt variant="small" color="textSecondary" style={styles.hint}>
-        The same amount applies to every month. Home shows how much you have left.
+        The same amount applies to every month. Income doesn’t change it.
       </Txt>
     </ModalScreen>
   );

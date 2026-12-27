@@ -11,4 +11,9 @@ plus a small Python server on a home laptop. See README.md for the layout and co
 - Sync rules live in both `src/lib/household.ts` and `server/server.py`. Change them together.
   Phones update later than the server, so the server has to accept requests from older apps.
 - Stored field names and category ids are already on people's phones. Don't rename them.
+- In storage and in the sync messages `expenses` holds income too; `kind` tells them apart.
+- Entries made from a series get an id built from the series and the date (`occurrenceId`), so two
+  phones never create duplicates. Changing that function would duplicate everyone's history.
+- When adding synced fields: add the column to `ADDED_COLUMNS` in the server, raise `VERSION` in
+  `local-db.ts` if phones must fetch everything again, and keep older apps working (`version`).
 - Before finishing, run `npm test`, `npm run test:server`, `npm run typecheck` and `npm run lint`.

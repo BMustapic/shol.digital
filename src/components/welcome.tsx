@@ -21,7 +21,7 @@ function openedAsApp(): boolean {
 export function Welcome() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { pair, expenses } = useStore();
+  const { pair, transactions } = useStore();
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -59,8 +59,8 @@ export function Welcome() {
           Connect this phone
         </Txt>
         <Txt color="textSecondary" style={styles.centered}>
-          {expenses.length > 0
-            ? 'This phone was disconnected. Your expenses are still here.'
+          {transactions.length > 0
+            ? 'This phone was disconnected. Everything you saved is still here.'
             : 'Everyone at home shares one list of expenses.'}
         </Txt>
       </View>
