@@ -502,7 +502,7 @@ def on_other_drive(folder):
 def command_backup(args):
     folder = Path(args.folder) if args.folder else BACKUP_DIR
     if not args.folder and os.environ.get("EXPENSES_BACKUP_DIR") and not on_other_drive(folder):
-        sys.exit(f"Nothing was saved. The drive for {folder} is not connected.")
+        sys.exit(f"Nothing was saved. {folder} is on the main disk. Is the USB drive connected?")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"expenses-{datetime.now():%Y-%m-%d}.db"
     partial = target.with_suffix(".partial")
