@@ -111,6 +111,9 @@ npm run lint
 npm run package        # builds release/expense-server.tar.gz
 ```
 
+GitHub runs these checks on every pull request. It also installs the package on a test machine, opens
+the app, syncs and makes a backup.
+
 The app is built with Expo and React Native for the web. It saves to the phone first and syncs
 afterwards. The server is one Python file with no dependencies, storing data in SQLite behind the
 Caddy web server.
