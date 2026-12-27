@@ -64,8 +64,10 @@ jobs:
       - name: Start Arch Linux
         timeout-minutes: 3
         run: |
-          docker run -d --name laptop --privileged -e container=docker -p 80:80 -p 443:443 archlinux \
-            /usr/lib/systemd/systemd
+          docker run -d --name laptop --privileged -e container=docker archlinux /usr/lib/systemd/systemd
+          # The next steps use the container's own address, because port 443 is taken on some GitHub machines.
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' laptop)
+          echo "LAPTOP_IP=${ip:?}" >> "$GITHUB_ENV"
           # Degraded is fine: a container has no screen to log in on.
           until [[ $(docker exec laptop systemctl is-system-running --wait) =~ running|degraded ]]; do
             sleep 1
@@ -81,7 +83,7 @@ jobs:
       - name: Get the certificate from the setup page
         run: |
           setup() {
-            curl -fsS --resolve expenses.local:80:127.0.0.1 "http://expenses.local$1"
+            curl -fsS --resolve expenses.local:80:$LAPTOP_IP "http://expenses.local$1"
           }
           setup / | grep 'href="/home-expenses.crt"'
           # The next step trusts this copy, as a phone does.
@@ -90,7 +92,7 @@ jobs:
       - name: Pair, sync and update
         run: |
           post() {
-            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve expenses.local:443:127.0.0.1 \
+            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve expenses.local:443:$LAPTOP_IP \
               -H "Authorization: Bearer ${token:-}" -d "$2" "https://expenses.local/api/$1"
           }
           # Written out by hand, so a change that shuts out phones with an older app fails here.
@@ -110,7 +112,7 @@ jobs:
       - name: Change the name, then update
         run: |
           answers() {
-            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve "$1:443:127.0.0.1" "https://$1/api/health"
+            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve "$1:443:$LAPTOP_IP" "https://$1/api/health"
           }
           # systemd refuses to start a service more than 5 times in 10 seconds.
           docker exec laptop systemctl reset-failed caddy avahi-daemon expense-tracker
