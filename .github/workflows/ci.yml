@@ -95,6 +95,20 @@ jobs:
           test "$(sudo expense-tracker code)" = "$code"
           sync '' | jq -e '.expenses | length == 1 and .[0].amountCents == 1250'
 
+      - name: Change the name, then update
+        run: |
+          answers() {
+            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve "$1:443:127.0.0.1" "https://$1/api/health"
+          }
+          # systemd refuses to start a service more than 5 times in 10 seconds.
+          sudo systemctl reset-failed caddy avahi-daemon expense-tracker
+          sudo "$RUNNER_TEMP/expense-server/install.sh" --name shol > /dev/null
+          sudo "$RUNNER_TEMP/expense-server/install.sh" > /dev/null
+          answers shol.local
+          # The next steps use the first name.
+          sudo "$RUNNER_TEMP/expense-server/install.sh" --name expenses > /dev/null
+          answers expenses.local
+
       - name: Back up
         run: |
           has_entry() {

@@ -38,7 +38,7 @@ At the end it prints the address to open on each phone and your household code.
 The installer sets up the web server, the `expenses.local` name, nightly backups and automatic
 security updates. It also keeps the laptop awake with the lid closed. Two options are there if you
 need them: `--name` changes the `expenses.local` name, and `--ip` sets the laptop's address if the
-wrong one is picked.
+wrong one is picked. With `--name shol`, for example, the address is `shol.local`.
 
 ## Set up each phone
 
@@ -62,7 +62,7 @@ made on your laptop and can only vouch for `.local` names and home network addre
 ## Update
 
 Copy the new `expense-server.tar.gz` to the laptop and run the same two commands again. Your data,
-household code and certificate are kept.
+household code, certificate and the `.local` name are kept.
 
 Each phone downloads the new version the next time the app is opened at home, and uses it after the
 app has been closed and opened again.

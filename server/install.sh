@@ -3,9 +3,11 @@
 # and the certificate are kept.
 #
 #   sudo ./install.sh [--name expenses] [--ip 192.168.1.50]
+#
+# An update keeps the name from last time, unless --name gives another one.
 set -eu
 
-NAME=expenses
+NAME=
 IP=
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -20,6 +22,11 @@ step() { printf '\n==> %s\n' "$*"; }
 
 [ "$(id -u)" = 0 ] || fail "Run this as root: sudo ./install.sh"
 command -v apt-get >/dev/null || fail "This installer needs Debian or a system based on it."
+# The name in use is read from the web server's configuration, which this installer wrote.
+if [ -z "$NAME" ] && [ -f /etc/caddy/Caddyfile ]; then
+	NAME=$(sed -n '/Written by install.sh/,$ s/^\tdefault_sni \(.*\)\.local$/\1/p' /etc/caddy/Caddyfile)
+fi
+NAME=${NAME:-expenses}
 echo "$NAME" | grep -Eqx '[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?' || fail "Use only a-z, 0-9 and - in --name."
 cd "$(dirname "$0")"
 [ -f web/index.html ] || fail "The web folder is missing. Use the packaged release, or run 'npm run package' first."

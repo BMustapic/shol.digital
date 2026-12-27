@@ -1,5 +1,6 @@
 # Written by install.sh. Changes made here are replaced the next time it runs.
 {
+	# install.sh reads the name from this line when it updates.
 	default_sni __NAME__.local
 	skip_install_trust
 	auto_https disable_redirects
