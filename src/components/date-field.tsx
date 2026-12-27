@@ -43,13 +43,17 @@ export function DateField({ value, min, max, onChange }: DateFieldProps) {
         // Without this, only the small calendar icon opens the picker on a computer.
         onClick={(event) => event.currentTarget.showPicker?.()}
         // Typed digits would land unseen in the browser's order, such as month first.
-        onKeyDown={(event) => /^(\d|Backspace|Delete)$/.test(event.key) && event.preventDefault()}
+        onKeyDown={(event) => {
+          const shortcut = event.ctrlKey || event.metaKey || event.altKey;
+          if (!shortcut && /^(\d|Backspace|Delete)$/.test(event.key)) event.preventDefault();
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{
           colorScheme: scheme,
           position: 'absolute',
           inset: 0,
+          boxSizing: 'border-box',
           width: '100%',
           height: '100%',
           opacity: 0,
