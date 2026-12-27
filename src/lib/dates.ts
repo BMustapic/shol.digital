@@ -68,6 +68,12 @@ export function monthShort(monthKey: string): string {
   return monthName(monthKey).slice(0, 3);
 }
 
+/** "09. 03. 2026.", the Croatian way to write a date in numbers. */
+export function numericDate(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-');
+  return `${day}. ${month}. ${year}.`;
+}
+
 /** "March", or "March 2025" when it isn't the current year. */
 export function monthLabel(monthKey: string, today: string): string {
   const year = monthKey.slice(0, 4);
