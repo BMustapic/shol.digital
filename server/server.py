@@ -500,6 +500,9 @@ def on_other_drive(folder):
 
 
 def command_backup(args):
+    # SQLite creates a missing database as an empty file, so a copy would have nothing in it.
+    if not DB_PATH.is_file() or DB_PATH.stat().st_size == 0:
+        sys.exit(f"Nothing was saved. The database {DB_PATH} is missing or empty.")
     folder = Path(args.folder) if args.folder else BACKUP_DIR
     if not args.folder and os.environ.get("EXPENSES_BACKUP_DIR") and not on_other_drive(folder):
         sys.exit(f"Nothing was saved. {folder} is on the main disk. Is the USB drive connected?")
