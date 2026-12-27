@@ -24,6 +24,12 @@ echo "$NAME" | grep -Eqx '[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?' || fail "Use only 
 cd "$(dirname "$0")"
 [ -f web/index.html ] || fail "The web folder is missing. Use the packaged release, or run 'npm run package' first."
 
+step "Installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq caddy avahi-daemon openssl python3 unattended-upgrades systemd-timesyncd >/dev/null
+
+# After the packages, because a bare Debian has no Python yet.
 if [ -z "$IP" ]; then
 	IP=$(ip -4 route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 fi
@@ -33,11 +39,6 @@ networks = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 ip = ipaddress.ip_address(sys.argv[1])
 sys.exit(not any(ip in ipaddress.ip_network(n) for n in networks))
 PY
-
-step "Installing packages"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq caddy avahi-daemon openssl python3 unattended-upgrades systemd-timesyncd >/dev/null
 
 step "Copying the app"
 getent passwd expense-tracker >/dev/null || useradd --system --user-group --no-create-home \
