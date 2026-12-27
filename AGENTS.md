@@ -19,3 +19,45 @@ plus a small Python server on a home laptop. See README.md for the layout and co
 - When adding synced fields: add the column to `ADDED_COLUMNS` in the server, raise `VERSION` in
   `local-db.ts` if phones must fetch everything again, and keep older apps working (`version`).
 - Before finishing, run `npm test`, `npm run test:server`, `npm run typecheck` and `npm run lint`.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Install | `npm install` |
+| Dev server | `npm start` |
+| Test the app | `npm test` |
+| Test the server | `npm run test:server` |
+| Typecheck | `npm run typecheck` |
+| Lint | `npm run lint` |
+| Build the release | `npm run package` |
+
+## Where docs live
+
+| Folder | What | Written by |
+| --- | --- | --- |
+| `docs/discovery/` | Business analysis and stakeholder questionnaires | `/discovery`, `/to-questionnaire` |
+| `docs/design/` | Design briefs (flows, screens and states) | `/design-brief` |
+| `docs/specs/` | Specs and acceptance results | `/to-spec`, `/acceptance-check` |
+| `docs/plans/` | Light plan files | `/plan` |
+| `docs/adr/`, `CONTEXT.md` | Decisions and glossary (created when first needed) | `/grill-with-docs`, `/domain-modeling` |
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues on `BMustapic/shol.digital`. The repo is public, so issues are public too. See
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Ready and done
+
+No feature work starts without an approved spec or plan. Bugs need a reproduction. See
+`docs/agents/ready-and-done.md`.
