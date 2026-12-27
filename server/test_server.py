@@ -258,6 +258,18 @@ class ServerTest(unittest.TestCase):
             server.command_backup(Namespace(folder=None))
         self.assertEqual(len(list(server.BACKUP_DIR.glob("expenses-*.db"))), 1)
 
+    def test_backup_fails_without_a_database(self):
+        server.DB_PATH = self.folder / "missing.db"
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(SystemExit, "Nothing was saved.*missing.db"):
+                server.command_backup(Namespace(folder=None))
+            self.assertFalse(server.DB_PATH.exists())
+            # Any command that opens a missing database leaves an empty file.
+            server.DB_PATH.touch()
+            with self.assertRaisesRegex(SystemExit, "Nothing was saved.*missing.db"):
+                server.command_backup(Namespace(folder=None))
+        self.assertFalse(server.BACKUP_DIR.exists())
+
     def test_restoring_a_backup_asks_phones_for_a_full_copy(self):
         token = self.pair()
         kept, later = expense(), expense()
