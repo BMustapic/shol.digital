@@ -115,7 +115,7 @@ jobs:
             curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve "$1:443:$LAPTOP_IP" "https://$1/api/health"
           }
           # systemd refuses to start a service more than 5 times in 10 seconds.
-          docker exec laptop systemctl reset-failed caddy avahi-daemon expense-tracker
+          docker exec laptop systemctl reset-failed caddy avahi-daemon expense-tracker systemd-resolved
           docker exec laptop /root/expense-server/install.sh --name shol > /dev/null
           docker exec laptop /root/expense-server/install.sh > /dev/null
           answers shol.local
