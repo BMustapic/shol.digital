@@ -1,4 +1,4 @@
-import type { Recurring, SettingRow, Transaction } from './types';
+import type { Recurring, SettingRow, SyncedHealth, Transaction } from './types';
 
 const TIMEOUT_MS = 8000;
 
@@ -16,7 +16,7 @@ export type SyncRequest = Rows & { version: number; epoch: string | null; since:
 
 export type SyncResponse =
   | { reset: true; epoch: string }
-  | (Rows & { reset?: false; epoch: string; cursor: number });
+  | (Rows & { reset?: false; epoch: string; cursor: number; health?: SyncedHealth });
 
 export type Api = {
   pair(code: string, name: string): Promise<{ token: string; name: string }>;

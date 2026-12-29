@@ -4,10 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BudgetMeter } from '@/components/budget-meter';
 import { REPEAT_ICON, TransactionRow } from '@/components/transaction-row';
-import { Card, EmptyState, HeroAmount, RoundButton, Txt } from '@/components/ui';
+import { Card, EmptyState, HeroAmount, Icon, RoundButton, Txt } from '@/components/ui';
 import { MaxWidth, Radius, Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { shortDayLabel, monthName, monthOf } from '@/lib/dates';
+import { warningTexts } from '@/lib/health-text';
 import { formatMoney, formatSigned } from '@/lib/money';
 import { budgetStatus, inMonth, net, ofKind, sum } from '@/lib/summary';
 import { syncText } from '@/lib/sync-text';
@@ -20,13 +21,14 @@ export default function HomeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const today = useToday();
-  const { transactions, settings, sync } = useStore();
+  const { transactions, settings, health, sync } = useStore();
   const { currency, monthlyBudgetCents } = settings;
 
   const thisMonth = inMonth(transactions, monthOf(today));
   const spent = sum(ofKind(thisMonth, 'expense'));
   const income = sum(ofKind(thisMonth, 'income'));
   const left = net(thisMonth);
+  const warnings = warningTexts(health);
   const budget =
     monthlyBudgetCents === null ? null : budgetStatus(spent, monthlyBudgetCents, today);
 
@@ -87,6 +89,29 @@ export default function HomeScreen() {
           <Txt variant="small" color="textSecondary" style={styles.waiting}>
             {syncText(sync)}
           </Txt>
+        )}
+        {warnings.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.navigate('/settings')}
+            style={({ pressed }) => pressed && styles.pressed}>
+            <Card style={styles.warning}>
+              <Icon
+                name={{ ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' }}
+                color="danger"
+              />
+              <View style={styles.warningText}>
+                {warnings.map(({ id, title }) => (
+                  <Txt key={id} variant="heading">
+                    {title}
+                  </Txt>
+                ))}
+                <Txt variant="small" color="textSecondary">
+                  Settings shows what to do.
+                </Txt>
+              </View>
+            </Card>
+          </Pressable>
         )}
         {transactions.length === 0 ? (
           <Card>
@@ -178,6 +203,8 @@ const styles = StyleSheet.create({
     paddingBottom: Space.xl,
   },
   waiting: { textAlign: 'center' },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: Space.md },
+  warningText: { flex: 1 },
   list: { padding: 0, paddingVertical: Space.sm },
   seeAll: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   budget: { gap: Space.md },

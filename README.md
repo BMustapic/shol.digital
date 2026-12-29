@@ -92,6 +92,8 @@ Run these on the laptop as root:
 Mount the drive under `/mnt`, and add it to `/etc/fstab` with the `nofail` option so it is there after a
 restart. If it isn't connected, or the folder is on the main disk, the nightly
 backup fails and saves nothing. To check the last one, run `systemctl status expense-tracker-backup`.
+Settings in the app shows the last good backup, and Home warns about problems with backups or
+disk space.
 
 **After a restore**, each phone sends its copy again, so changes made since the backup come back too.
 The data from before the restore is kept in a separate file, and the command prints where.
@@ -135,6 +137,9 @@ Older installers need Debian or a system based on it, and newer ones need Arch L
 | `expenses.local` doesn't open | Check that the phone is on your home Wi-Fi, then use the IP address the installer printed. |
 | The phone says the connection isn't private | The certificate isn't trusted yet. On iPhone, also turn it on under Settings › General › About › Certificate Trust Settings. |
 | Settings says "Not connected to your home Wi-Fi" while you're at home | Check that the laptop is on. Guest Wi-Fi often blocks access to other devices, so use the main network. |
+| "The last backup failed" | Run `systemctl status expense-tracker-backup` as root to see why. If the USB drive is missing, connect and mount it. Then run `systemctl start expense-tracker-backup`. |
+| "No recent backup" | The last good backup is more than 2 days old. Check that `systemctl status expense-tracker-backup.timer` says "active". |
+| "The laptop is running out of space" | Less than 2 GB is free. Delete files you don't need. `paccache -r`, from the package `pacman-contrib`, removes old downloaded packages. |
 | It stopped working after the laptop's IP address changed | Run `install.sh` again. |
 
 ## Develop

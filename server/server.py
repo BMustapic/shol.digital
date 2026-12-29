@@ -15,8 +15,10 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from datetime import date, datetime
@@ -27,6 +29,8 @@ DB_PATH = Path(os.environ.get("EXPENSES_DB", "/var/lib/expense-tracker/expenses.
 BACKUP_DIR = Path(os.environ.get("EXPENSES_BACKUP_DIR", "/var/lib/expense-tracker/backups"))
 PORT = int(os.environ.get("EXPENSES_PORT", "8787"))
 BACKUPS_KEPT = 30
+OLD_BACKUP = 2 * 86400  # seconds; the backup runs every night
+LOW_DISK = 2 * 10**9  # bytes
 MAX_BODY = 20 * 1024 * 1024
 MAX_FAILURES, FAILURE_WINDOW = 10, 600  # wrong household codes allowed per 10 minutes
 
@@ -109,13 +113,14 @@ def database(path=None):
         conn.close()
 
 
-def initialise():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, timeout=15)
+def initialise(path=None):
+    path = path or DB_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=15)
     conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
     conn.close()
-    with database() as db:
+    with database(path) as db:
         for table, columns in ADDED_COLUMNS.items():
             existing = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             for column, definition in columns.items():
@@ -126,6 +131,7 @@ def initialise():
             "epoch": secrets.token_hex(8),
             "rev": "0",
             "code": f"{secrets.randbelow(10**8):08d}",
+            "installed_at": str(int(time.time())),
         }
         for item in defaults.items():
             db.execute("INSERT OR IGNORE INTO meta VALUES (?, ?)", item)
@@ -133,6 +139,30 @@ def initialise():
 
 def get_meta(db, key):
     return db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()["value"]
+
+
+# About this laptop, not about the data, so a restore must not change them.
+LAPTOP_RECORDS = ("installed_at", "backup_at", "backup_failed")
+
+
+def read_laptop_records(db):
+    marks = ", ".join("?" * len(LAPTOP_RECORDS))
+    rows = db.execute(f"SELECT key, value FROM meta WHERE key IN ({marks})", LAPTOP_RECORDS)
+    return dict(rows.fetchall())
+
+
+def health(db):
+    """What phones show about this laptop. They have texts for these warnings."""
+    known = read_laptop_records(db)
+    last_backup = int(known["backup_at"]) if "backup_at" in known else None
+    warnings = []
+    if "backup_failed" in known:
+        warnings.append("backup_failed")
+    elif time.time() - (last_backup or int(known["installed_at"])) > OLD_BACKUP:
+        warnings.append("backup_old")
+    if shutil.disk_usage(DB_PATH.parent).free < LOW_DISK:
+        warnings.append("disk_low")
+    return {"lastBackupAt": last_backup and last_backup * 1000, "warnings": warnings}
 
 
 # --- Checking what phones send ------------------------------------------------------------------
@@ -371,8 +401,10 @@ def sync(token, body):
         rev, recurring = store(db, "recurring", RECURRING_COLUMNS, recurring, since, rev)
         rev, settings = store(db, "settings", SETTING_COLUMNS, settings, since, rev)
         db.execute("UPDATE meta SET value = ? WHERE key = 'rev'", (str(rev),))
+        laptop = health(db)
 
     answer = {
+        "health": laptop,
         "epoch": current_epoch,
         "cursor": rev,
         "expenses": expenses,
@@ -506,8 +538,14 @@ def command_backup(args):
     # SQLite creates a missing database as an empty file, so a copy would have nothing in it.
     if not DB_PATH.is_file() or DB_PATH.stat().st_size == 0:
         sys.exit(f"Nothing was saved. The database {DB_PATH} is missing or empty.")
+    # Phones show how the nightly backup went. A copy made to another folder says nothing about that.
+    nightly = not args.folder
+    if nightly:
+        # Failed until it worked, so a backup that gets killed counts as failed too.
+        with contextlib.suppress(sqlite3.Error), database() as db:
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('backup_failed', '1')")
     folder = Path(args.folder) if args.folder else BACKUP_DIR
-    if not args.folder and os.environ.get("EXPENSES_BACKUP_DIR") and not on_other_drive(folder):
+    if nightly and os.environ.get("EXPENSES_BACKUP_DIR") and not on_other_drive(folder):
         sys.exit(f"Nothing was saved. {folder} is on the main disk. Is the USB drive connected?")
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"expenses-{datetime.now():%Y-%m-%d}.db"
@@ -518,6 +556,11 @@ def command_backup(args):
     for old in sorted(folder.glob("expenses-????-??-??.db"))[:-BACKUPS_KEPT]:
         old.unlink()
     print(f"Saved {target}")
+    if nightly:
+        now = str(int(time.time()))
+        with database() as db:
+            db.execute("INSERT OR REPLACE INTO meta VALUES ('backup_at', ?)", (now,))
+            db.execute("DELETE FROM meta WHERE key = 'backup_failed'")
 
 
 def command_restore(args):
@@ -529,13 +572,21 @@ def command_restore(args):
     except (sqlite3.Error, TypeError) as error:
         sys.exit(f"{source} is not an expense tracker backup ({error}).")
     initialise()
+    with database() as db:
+        laptop = read_laptop_records(db)
     before = DB_PATH.with_name(f"before-restore-{datetime.now():%Y%m%d-%H%M%S}.db")
     copy_database(DB_PATH, before)
-    copy_database(source, DB_PATH)
-    initialise()  # The backup may come from an older version.
-    with database() as db:
-        # A new epoch makes every phone send its full copy, which fills in anything newer.
-        db.execute("UPDATE meta SET value = ? WHERE key = 'epoch'", (secrets.token_hex(8),))
+    # Everything is prepared in a copy, so stopping halfway can't leave the server with half of it.
+    with tempfile.TemporaryDirectory(dir=DB_PATH.parent) as folder:
+        prepared = Path(folder) / "prepared.db"
+        copy_database(source, prepared)
+        initialise(prepared)  # The backup may come from an older version.
+        with database(prepared) as db:
+            # A new epoch makes every phone send its full copy, which fills in anything newer.
+            db.execute("UPDATE meta SET value = ? WHERE key = 'epoch'", (secrets.token_hex(8),))
+            db.executemany("DELETE FROM meta WHERE key = ?", [(key,) for key in LAPTOP_RECORDS])
+            db.executemany("INSERT INTO meta VALUES (?, ?)", laptop.items())
+        copy_database(prepared, DB_PATH)
     print(f"Restored {count} entries. The previous data was kept as {before}")
 
 

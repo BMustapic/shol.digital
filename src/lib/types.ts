@@ -64,6 +64,15 @@ export type Local<T> = T & {
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+/** How the home laptop is doing, as the server sends it. */
+export type SyncedHealth = {
+  lastBackupAt: number | null;
+  /** The server decides these. A newer one can send some that this app doesn't know. */
+  warnings: string[];
+};
+
+export type LaptopHealth = SyncedHealth & { receivedAt: number };
+
 /** What this phone remembers for itself. */
 export type DeviceState = {
   theme: ThemePreference;
@@ -72,4 +81,6 @@ export type DeviceState = {
   token: string | null;
   epoch: string | null;
   cursor: number;
+  /** null when the server is too old to send it. */
+  health: LaptopHealth | null;
 };

@@ -13,6 +13,11 @@ export function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Not in the device's language, which can be one with AM and PM. */
+export function clockTime(date: Date): string {
+  return date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
 /** Midday, so daylight-saving changes can't move the result to another day. */
 export function fromDateKey(key: string): Date {
   const [year, month, day] = key.split('-').map(Number);
