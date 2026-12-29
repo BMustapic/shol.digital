@@ -363,6 +363,9 @@ def sync(token, body):
             # The database was restored or replaced: ask for a full copy so nothing is lost.
             return {"reset": True, "epoch": current_epoch}
 
+        # The currency is always EUR. Older apps can still send another one. They get EUR back with the
+        # time of their own change, so they accept it and stop sending.
+        settings = [{**s, "value": "EUR"} if s["key"] == "currency" else s for s in settings]
         settings = [{**s, "value": json.dumps(s["value"])} for s in settings]
         rev, expenses = store(db, "expenses", EXPENSE_COLUMNS, expenses, since, rev)
         rev, recurring = store(db, "recurring", RECURRING_COLUMNS, recurring, since, rev)

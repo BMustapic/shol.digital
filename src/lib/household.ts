@@ -7,12 +7,14 @@ import {
 } from './api';
 import { toDateKey } from './dates';
 import type { LocalDb } from './local-db';
+import { HOUSEHOLD_CURRENCY } from './money';
 import { createOccurrence, datesUpTo, occurrenceId } from './recurrence';
 import type {
   DeviceState,
   Local,
   Recurring,
   RecurringInput,
+  SettingChanges,
   SettingRow,
   SharedSettings,
   ThemePreference,
@@ -88,12 +90,11 @@ export class Household {
 
   private constructor(
     private db: LocalDb,
-    private api: Api,
-    private defaultCurrency: string
+    private api: Api
   ) {}
 
-  static async open(db: LocalDb, api: Api, defaultCurrency: string): Promise<Household> {
-    const household = new Household(db, api, defaultCurrency);
+  static async open(db: LocalDb, api: Api): Promise<Household> {
+    const household = new Household(db, api);
     const data = await db.load();
     for (const row of data.transactions) household.transactions.set(row.id, row);
     for (const row of data.recurring) household.recurring.set(row.id, row);
@@ -121,7 +122,8 @@ export class Household {
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
       recurring: [...this.recurring.values()].filter((r) => !r.deleted),
       settings: {
-        currency: setting('currency', this.defaultCurrency),
+        // Ignores the saved value, because an older app could choose another currency.
+        currency: HOUSEHOLD_CURRENCY,
         monthlyBudgetCents: setting('monthlyBudgetCents', null),
         theme: this.device.theme,
       },
@@ -183,7 +185,7 @@ export class Household {
     await this.commit({ recurring: [this.changed(this.recurring, id, { deleted: true })] });
   }
 
-  async updateSettings(changes: Partial<SharedSettings>): Promise<void> {
+  async updateSettings(changes: SettingChanges): Promise<void> {
     const settings = Object.entries(changes).map(([key, value]) => ({
       key,
       value,
@@ -387,10 +389,6 @@ export class Household {
     const transactions = accepted(response.expenses, (t) => this.transactions.get(t.id));
     const recurring = accepted(response.recurring, (r) => this.recurring.get(r.id));
     const settings = accepted(response.settings, (s) => this.settings.get(s.key));
-    // The first phone decides the currency, so the second doesn't fall back to a different one.
-    if (!this.settings.has('currency') && !settings.some((s) => s.key === 'currency')) {
-      settings.push({ key: 'currency', value: this.defaultCurrency, updatedAt: 1, dirty: true });
-    }
     this.remember({ transactions, recurring, settings });
 
     // Redo the unsent recurring entries, now that every series is up to date.

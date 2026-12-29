@@ -46,6 +46,9 @@ export type SharedSettings = {
   monthlyBudgetCents: number | null;
 };
 
+/** The currency can't be changed. */
+export type SettingChanges = Partial<Omit<SharedSettings, 'currency'>>;
+
 export type SettingRow = {
   [K in keyof SharedSettings]: { key: K; value: SharedSettings[K]; updatedAt: number };
 }[keyof SharedSettings];

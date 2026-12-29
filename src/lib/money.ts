@@ -1,5 +1,8 @@
 const MAX_WHOLE_DIGITS = 9;
 
+/** The same on every phone. Totals and budgets are in this currency. */
+export const HOUSEHOLD_CURRENCY = 'EUR';
+
 export const CURRENCIES = [
   { code: 'EUR', name: 'Euro' },
   { code: 'USD', name: 'US dollar' },
@@ -21,10 +24,6 @@ export const CURRENCIES = [
   { code: 'SEK', name: 'Swedish krona' },
   { code: 'TRY', name: 'Turkish lira' },
 ] as const;
-
-export function isSupportedCurrency(code: string | null | undefined): code is string {
-  return CURRENCIES.some((c) => c.code === code);
-}
 
 export function currencyDecimals(currency: string): 0 | 2 {
   return currency === 'JPY' ? 0 : 2;
