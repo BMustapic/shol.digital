@@ -58,6 +58,8 @@ export type Local<T> = T & {
   dirty: boolean;
   /** Created from a series on this phone and never sent, so it can still be redone. */
   fresh?: boolean;
+  /** On a deleted entry: it was still fresh, so undoing the delete makes it fresh again. */
+  wasFresh?: boolean;
 };
 
 export type ThemePreference = 'system' | 'light' | 'dark';

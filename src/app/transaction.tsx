@@ -8,7 +8,6 @@ import { ModalScreen } from '@/components/screen';
 import { Button, Card, Chip, EmptyState, RoundButton, Txt } from '@/components/ui';
 import { Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
-import { confirmDelete } from '@/lib/confirm';
 import { addDays, addMonths, dayLabel, isDateBetween, monthOf } from '@/lib/dates';
 import { datesUpTo, describeSchedule, FREQUENCIES, nextDateAfter } from '@/lib/recurrence';
 import type { Frequency } from '@/lib/types';
@@ -63,13 +62,8 @@ export default function TransactionScreen() {
   };
 
   const onDelete = () => {
-    if (!existing) return;
-    const message = series
-      ? 'Only this one is deleted. The next ones will still be added.'
-      : "This can't be undone.";
-    if (confirmDelete('Delete this entry?', message)) {
-      save(() => store.deleteTransaction(existing.id));
-    }
+    if (!existing || busy) return;
+    save(() => store.deleteTransaction(existing.id));
   };
 
   const noun = fields.kind === 'income' ? 'income' : 'expense';
