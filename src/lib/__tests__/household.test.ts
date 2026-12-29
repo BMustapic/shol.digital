@@ -209,6 +209,41 @@ test('a new phone does not send a currency', async () => {
   expect(server.requests.flatMap((r) => r.settings)).toEqual([]);
 });
 
+describe('undoing a delete', () => {
+  test('before the delete was synced, also offline', async () => {
+    const { household, reopen } = await phone();
+    await household.addTransaction(lunch);
+    await household.sync();
+    const [entry] = household.getSnapshot().transactions;
+    server.online = false;
+    await household.deleteTransaction(entry.id);
+    expect(amounts(household)).toEqual([]);
+    await household.undoDelete(entry.id);
+    expect(household.getSnapshot().transactions).toMatchObject([{ ...lunch, id: entry.id }]);
+    expect(amounts(await reopen())).toEqual([1250]);
+    server.online = true;
+    await household.sync();
+    expect(server.rows.get(entry.id)?.row.deleted).toBe(false);
+  });
+
+  test('after every phone already knew about the delete', async () => {
+    const ana = (await phone('Ana')).household;
+    await ana.addTransaction(lunch);
+    await ana.sync();
+    const ivo = (await phone('Ivo')).household;
+    const [{ id }] = ana.getSnapshot().transactions;
+    await ana.deleteTransaction(id);
+    await ana.sync();
+    await ivo.sync();
+    expect(amounts(ivo)).toEqual([]);
+    await ana.undoDelete(id);
+    await ana.sync();
+    await ivo.sync();
+    expect(ivo.getSnapshot().transactions).toEqual(ana.getSnapshot().transactions);
+    expect(ivo.getSnapshot().transactions).toMatchObject([{ ...lunch, id, addedBy: 'Ana' }]);
+  });
+});
+
 test('only new changes are sent each time', async () => {
   const { household } = await phone();
   await household.addTransaction(lunch);
@@ -280,6 +315,159 @@ describe('recurring entries', () => {
     setToday('2026-04-01');
     await household.sync();
     expect(list(household)).toEqual([['2026-03-31', 60000], ['2026-01-31', 5]]);
+  });
+
+  test('undoing the delete of one entry brings it back once', async () => {
+    const { household } = await phone();
+    server.online = false; // The entries were never sent, so a sync could still redo them.
+    await household.addRecurring(rent);
+    const before = list(household);
+    const [{ id }] = household.getSnapshot().transactions;
+    await household.deleteTransaction(id);
+    await household.undoDelete(id);
+    expect(list(household)).toEqual(before);
+    server.online = true;
+    await household.sync();
+    await household.sync();
+    expect(list(household)).toEqual(before);
+    expect(server.rows.get(id)?.row.deleted).toBe(false);
+  });
+
+  describe('undoing the delete of an entry that was never sent', () => {
+    /** Ivo is away when an entry of the shared series becomes due on his phone. */
+    const away = async () => {
+      const ana = (await phone('Ana')).household;
+      await ana.addRecurring(rent);
+      await ana.sync();
+      const ivo = (await phone('Ivo')).household;
+      server.online = false;
+      setToday('2026-03-31');
+      await ivo.sync();
+      const [entry] = ivo.getSnapshot().transactions;
+      expect(entry.date).toBe('2026-03-31');
+      const series = ana.getSnapshot().recurring[0].id;
+      return { ana, ivo, id: entry.id, series };
+    };
+    const march = (h: Household) => list(h).filter(([date]) => date === '2026-03-31');
+
+    test.each([true, false])('follows a changed amount (already on the server: %s)', async (there) => {
+      const { ana, ivo, id, series } = await away();
+      await ivo.deleteTransaction(id);
+      await ivo.undoDelete(id);
+      await ivo.sync();
+      if (!there) setToday('2026-03-30');
+      server.online = true;
+      await ana.updateRecurring(series, { ...rent, amountCents: 70000 });
+      await ana.sync();
+      setToday('2026-03-31');
+      await ivo.sync();
+      await ana.sync();
+      expect(march(ivo)).toEqual([['2026-03-31', 70000]]);
+      expect(march(ana)).toEqual(march(ivo));
+    });
+
+    test('follows a series that was stopped', async () => {
+      const { ana, ivo, id, series } = await away();
+      await ivo.deleteTransaction(id);
+      await ivo.undoDelete(id);
+      await ivo.sync();
+      setToday('2026-03-30');
+      server.online = true;
+      await ana.stopRecurring(series);
+      await ana.sync();
+      setToday('2026-03-31');
+      await ivo.sync();
+      expect(march(ivo)).toEqual([]);
+    });
+
+    test('sticks when the server got the delete but the answer was lost', async () => {
+      const { ana, ivo, id } = await away();
+      server.online = true;
+      server.onSync = () => {
+        throw new UnreachableError();
+      };
+      await ivo.deleteTransaction(id);
+      await ivo.sync();
+      expect(server.rows.get(id)?.row.deleted).toBe(true);
+      server.onSync = null;
+      await ivo.undoDelete(id);
+      await ivo.sync();
+      await ana.sync();
+      expect(march(ivo)).toEqual([['2026-03-31', 60000]]);
+      expect(march(ana)).toEqual(march(ivo));
+    });
+
+    test('sticks when the delete is being sent at that moment', async () => {
+      const { ana, ivo, id } = await away();
+      server.online = true;
+      server.onSync = async () => {
+        if (!server.rows.get(id)?.row.deleted) return;
+        server.onSync = null;
+        await ivo.undoDelete(id);
+      };
+      await ivo.deleteTransaction(id);
+      await ivo.sync();
+      expect(server.onSync).toBeNull();
+      await ana.sync();
+      expect(march(ivo)).toEqual([['2026-03-31', 60000]]);
+      expect(march(ana)).toEqual(march(ivo));
+    });
+
+    test('sticks when the entry reached the server during the delete', async () => {
+      const { ana, ivo, id, series } = await away();
+      server.online = true;
+      server.onSync = async () => {
+        if (!server.rows.has(id)) return;
+        // The server has the entry. This phone deletes it, then loses the connection.
+        server.onSync = null;
+        await ivo.deleteTransaction(id);
+        server.online = false;
+      };
+      await ivo.sync();
+      expect(server.onSync).toBeNull();
+      expect(server.rows.get(id)?.row.deleted).toBe(false);
+      await ivo.undoDelete(id);
+      await ivo.sync();
+      server.online = true;
+      await ana.stopRecurring(series);
+      await ana.sync();
+      await ivo.sync();
+      await ana.sync();
+      expect(march(ivo)).toEqual([['2026-03-31', 60000]]);
+      expect(march(ana)).toEqual(march(ivo));
+    });
+
+    test('sticks after deleting it twice while the first delete is being sent', async () => {
+      const { ana, ivo, id } = await away();
+      server.online = true;
+      server.onSync = async () => {
+        if (!server.rows.get(id)?.row.deleted) return;
+        server.onSync = null;
+        await ivo.undoDelete(id);
+        await ivo.deleteTransaction(id);
+        server.online = false;
+      };
+      await ivo.deleteTransaction(id);
+      await ivo.sync();
+      expect(server.onSync).toBeNull();
+      await ivo.undoDelete(id);
+      await ivo.sync();
+      server.online = true;
+      await ivo.sync();
+      await ana.sync();
+      expect(march(ivo)).toEqual([['2026-03-31', 60000]]);
+      expect(march(ana)).toEqual(march(ivo));
+    });
+
+    test('a delete without undo still sticks', async () => {
+      const { ana, ivo, id } = await away();
+      await ivo.deleteTransaction(id);
+      await ivo.sync(); // Lets the sync that the change started finish first.
+      server.online = true;
+      await ivo.sync();
+      await ana.sync();
+      expect([march(ivo), march(ana)]).toEqual([[], []]);
+    });
   });
 
   test('changing the amount applies to later entries only', async () => {

@@ -54,8 +54,8 @@ function keepServerRow(
 }
 
 /** Removes what only this phone needs to know. */
-function toServer<T extends { dirty: boolean; fresh?: boolean }>(row: T) {
-  const { dirty, fresh, ...rest } = row;
+function toServer<T extends { dirty: boolean; fresh?: boolean; wasFresh?: boolean }>(row: T) {
+  const { dirty, fresh, wasFresh, ...rest } = row;
   return rest;
 }
 
@@ -157,7 +157,16 @@ export class Household {
   }
 
   async deleteTransaction(id: string): Promise<void> {
-    await this.commit({ transactions: [this.changed(this.transactions, id, { deleted: true })] });
+    const wasFresh = this.transactions.get(id)?.fresh;
+    const deleted = this.changed(this.transactions, id, { deleted: true });
+    await this.commit({ transactions: [{ ...deleted, wasFresh }] });
+  }
+
+  /** Works on every phone, because this change is later than the delete. */
+  async undoDelete(id: string): Promise<void> {
+    const { wasFresh, ...restored } = this.changed(this.transactions, id, { deleted: false });
+    // Not an edit by hand: the entry must still follow a change to its series.
+    await this.commit({ transactions: [{ ...restored, fresh: wasFresh }] });
   }
 
   /** Also creates the entries that are already due. */
@@ -386,7 +395,14 @@ export class Household {
         .filter((row) => keepServerRow(local(row), row))
         .map((row) => ({ ...row, dirty: false }));
 
-    const transactions = accepted(response.expenses, (t) => this.transactions.get(t.id));
+    const transactions = response.expenses.flatMap((t): Local<Transaction>[] => {
+      const local = this.transactions.get(t.id);
+      // A delete that was undone here, but had reached the server. Send the undo as a normal change.
+      if (local?.fresh && t.deleted && !keepServerRow(local, t)) return [{ ...local, fresh: false }];
+      if (local?.fresh || keepServerRow(local, t)) return [{ ...t, dirty: false }];
+      // The server has this entry now, so undoing its delete has to be sent.
+      return local?.wasFresh ? [{ ...local, wasFresh: false }] : [];
+    });
     const recurring = accepted(response.recurring, (r) => this.recurring.get(r.id));
     const settings = accepted(response.settings, (s) => this.settings.get(s.key));
     this.remember({ transactions, recurring, settings });
