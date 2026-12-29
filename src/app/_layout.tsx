@@ -53,7 +53,6 @@ function Navigation() {
       <Stack.Screen name="recurring" options={{ presentation: 'fullScreenModal' }} />
       <Stack.Screen name="recurring-edit" options={{ presentation: 'fullScreenModal' }} />
       <Stack.Screen name="budget" options={{ presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="currency" options={{ presentation: 'fullScreenModal' }} />
     </Stack>
   );
 }

@@ -31,7 +31,8 @@ class FakeServer implements Api {
     if ((request.epoch && request.epoch !== this.epoch) || request.since > this.rev) {
       return { reset: true, epoch: this.epoch };
     }
-    const sent = [...request.expenses, ...request.recurring, ...request.settings].map((row) => {
+    const settings = request.settings.map((s) => (s.key === 'currency' ? { ...s, value: 'EUR' } : s));
+    const sent = [...request.expenses, ...request.recurring, ...settings].map((row) => {
       const id = 'id' in row ? row.id : row.key;
       const old = this.rows.get(id);
       if (!old || old.row.updatedAt < row.updatedAt) this.rows.set(id, { row, rev: ++this.rev });
@@ -60,13 +61,13 @@ const lunch: TransactionInput = {
 };
 
 let server: FakeServer;
-const phone = async (name = 'Ana', currency = 'EUR') => {
+const phone = async (name = 'Ana') => {
   // Each phone gets storage of its own; LocalDb keeps the connection it opened first.
   globalThis.indexedDB = new IDBFactory();
   const db = new LocalDb();
-  const household = await Household.open(db, server, currency);
+  const household = await Household.open(db, server);
   await household.pair('1234', name);
-  return { household, reopen: () => Household.open(db, server, currency) };
+  return { household, reopen: () => Household.open(db, server) };
 };
 const amounts = (h: Household) => h.getSnapshot().transactions.map((e: Transaction) => e.amountCents);
 
@@ -174,14 +175,14 @@ test('a removed phone keeps its data and asks to pair again', async () => {
   expect(household.getSnapshot().sync.status).toBe('synced');
 });
 
-test('the currency and budget are shared; the theme is not', async () => {
-  const ana = (await phone('Ana', 'CHF')).household;
+test('the budget is shared; the theme is not', async () => {
+  const ana = (await phone('Ana')).household;
   await ana.updateSettings({ monthlyBudgetCents: 5000 });
   await ana.setTheme('dark');
   await ana.sync();
-  const ivo = (await phone('Ivo', 'USD')).household;
+  const ivo = (await phone('Ivo')).household;
   expect(ivo.getSnapshot().settings).toEqual({
-    currency: 'CHF',
+    currency: 'EUR',
     monthlyBudgetCents: 5000,
     theme: 'system',
   });
@@ -189,6 +190,23 @@ test('the currency and budget are shared; the theme is not', async () => {
   await ivo.sync();
   await ana.sync();
   expect(ana.getSnapshot().settings.monthlyBudgetCents).toBeNull();
+});
+
+test.each([true, false])('a currency saved by an older app shows as EUR (unsent: %s)', async (dirty) => {
+  globalThis.indexedDB = new IDBFactory();
+  const db = new LocalDb();
+  await db.save({ settings: [{ key: 'currency', value: 'CHF', updatedAt: 5000, dirty }] });
+  const household = await Household.open(db, server);
+  expect(household.getSnapshot().settings.currency).toBe('EUR');
+  await household.pair('1234', 'Ana');
+  expect(household.getSnapshot().settings.currency).toBe('EUR');
+  expect(household.getSnapshot().sync.pending).toBe(0);
+});
+
+test('a new phone does not send a currency', async () => {
+  const { household } = await phone();
+  await household.sync();
+  expect(server.requests.flatMap((r) => r.settings)).toEqual([]);
 });
 
 test('only new changes are sent each time', async () => {
@@ -363,7 +381,7 @@ test('updating from the first version keeps its data and fetches everything agai
       resolve();
     };
   });
-  const household = await Household.open(new LocalDb(), server, 'EUR');
+  const household = await Household.open(new LocalDb(), server);
   expect(household.getSnapshot().transactions).toMatchObject([{ ...lunch, recurringId: null }]);
   await household.sync();
   expect(server.requests[0].since).toBe(0);

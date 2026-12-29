@@ -72,12 +72,6 @@ export default function SettingsScreen() {
           onPress={() => router.push('/recurring')}
         />
         <Row
-          icon={{ ios: 'banknote', android: 'payments', web: 'payments' }}
-          label="Currency"
-          value={currency}
-          onPress={() => router.push('/currency')}
-        />
-        <Row
           icon={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }}
           label="Export as CSV"
           onPress={onExport}

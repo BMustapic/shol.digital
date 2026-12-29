@@ -12,7 +12,7 @@ cloud service.
 
 - **Expenses and income**, each with its own categories, an optional note and a date.
 - **One-time or recurring:** weekly, every 2 weeks, monthly or yearly.
-- **Everything is shared.** Each entry shows who added it. The budget and currency are shared too.
+- **Everything is shared.** Each entry shows who added it. The budget is shared too.
 - **Works away from home.** Every phone has a full copy and syncs when it is back on your Wi-Fi.
 - **Home network only.** The laptop answers private IPv4 addresses and nothing else.
 - **Also:** a monthly budget, insights by month and category, search, CSV export, and light and dark
@@ -59,7 +59,7 @@ made on your laptop and can only vouch for `.local` names and home network addre
   open Recurring from Home. Entries that were already added stay as they are.
 - **The budget counts expenses only.** Income doesn't raise it.
 - **If two people change the same entry**, the latest edit wins.
-- **Changing the currency** changes the symbol. It doesn't convert amounts.
+- **Amounts are always in euros.** You can't choose another currency.
 
 ## Update
 

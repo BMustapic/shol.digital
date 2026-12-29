@@ -1,4 +1,3 @@
-import { getLocales } from 'expo-localization';
 import {
   createContext,
   use,
@@ -11,10 +10,9 @@ import {
 import { api } from '@/lib/api';
 import { Household, type Snapshot } from '@/lib/household';
 import { LocalDb } from '@/lib/local-db';
-import { isSupportedCurrency } from '@/lib/money';
 import type {
   RecurringInput,
-  SharedSettings,
+  SettingChanges,
   ThemePreference,
   TransactionInput,
 } from '@/lib/types';
@@ -32,16 +30,11 @@ type Store = Snapshot & {
   makeRecurring: (id: string, input: RecurringInput) => Promise<void>;
   updateRecurring: (id: string, input: RecurringInput) => Promise<void>;
   stopRecurring: (id: string) => Promise<void>;
-  updateSettings: (changes: Partial<SharedSettings>) => Promise<void>;
+  updateSettings: (changes: SettingChanges) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
 };
 
 const HouseholdContext = createContext<Household | null>(null);
-
-function deviceCurrency(): string {
-  const code = getLocales()[0]?.currencyCode;
-  return isSupportedCurrency(code) ? code : 'EUR';
-}
 
 /** Renders nothing until this phone's data is loaded, then keeps it in sync. */
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -49,7 +42,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<unknown>(null);
 
   useEffect(() => {
-    Household.open(new LocalDb(), api, deviceCurrency()).then(setHousehold, setError);
+    Household.open(new LocalDb(), api).then(setHousehold, setError);
     // Asks the browser not to clear the data when the phone runs low on space.
     void navigator.storage?.persist?.();
   }, []);

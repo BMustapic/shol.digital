@@ -144,6 +144,16 @@ class ServerTest(unittest.TestCase):
         self.sync(ivo, settings=[{**budget, "value": None, "updatedAt": 11}])
         self.assertIsNone(self.sync(ana)[1]["settings"][0]["value"])
 
+    def test_the_currency_stays_eur_when_an_older_app_changes_it(self):
+        old, new = self.pair("Ana"), self.pair("Ivo")
+        change = {"key": "currency", "value": "CHF", "updatedAt": 5000}
+        status, answer = self.sync(old, settings=[change])
+        # As new as the change that was sent, or the phone would keep sending it.
+        self.assertEqual((status, answer["settings"]), (200, [{**change, "value": "EUR"}]))
+        _, again = self.sync(old, since=answer["cursor"], epoch=answer["epoch"])
+        self.assertEqual(again["settings"], [])
+        self.assertEqual(self.sync(new)[1]["settings"], answer["settings"])
+
     def test_recurring_series_are_shared_and_latest_edit_wins(self):
         ana, ivo = self.pair("Ana"), self.pair("Ivo")
         rent = series()
