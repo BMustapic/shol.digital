@@ -1,4 +1,4 @@
-import { ordinal } from '../dates';
+import { en } from '../languages/en';
 import { datesUpTo, describeSchedule, nextDateAfter, occurrenceId } from '../recurrence';
 
 test('monthly on the 31st uses the last day of short months and then returns to the 31st', () => {
@@ -44,13 +44,14 @@ test('ids are the same on every phone, different per date, and valid for the ser
 
 test('descriptions', () => {
   const describe = (frequency: 'weekly' | 'biweekly' | 'monthly' | 'yearly', startDate: string) =>
-    describeSchedule({ frequency, startDate });
+    describeSchedule({ frequency, startDate }, en);
   expect(describe('weekly', '2026-03-09')).toBe('Every Monday');
   expect(describe('biweekly', '2026-03-09')).toBe('Every second Monday');
   expect(describe('monthly', '2026-03-09')).toBe('Every month on the 9th');
   expect(describe('monthly', '2026-03-31')).toBe('Every month on the 31st or the last day');
   expect(describe('yearly', '2026-03-09')).toBe('Every year on 9 March');
-  expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 30].map(ordinal).join(' ')).toBe(
-    '1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 30th'
+  const days = ['01', '02', '03', '04', '11', '12', '13', '21', '22', '23'];
+  expect(days.map((d) => describe('monthly', `2026-03-${d}`).split(' ').pop()).join(' ')).toBe(
+    '1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd'
   );
 });

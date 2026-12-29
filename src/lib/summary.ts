@@ -1,7 +1,8 @@
 import type { CategoryId } from '@/constants/categories';
-import { getCategory } from '@/constants/categories';
+import { categoryName } from '@/constants/categories';
 
 import { addMonths, dayOfMonth, daysInMonth, monthOf } from './dates';
+import type { Language } from './languages';
 import type { Kind, Transaction } from './types';
 
 export function ofKind(entries: Transaction[], kind: Kind): Transaction[] {
@@ -110,7 +111,8 @@ export type Filter = CategoryId | 'income' | null;
 export function searchTransactions(
   entries: Transaction[],
   query: string,
-  filter: Filter
+  filter: Filter,
+  language: Language
 ): Transaction[] {
   const needle = query.trim().toLowerCase();
   return entries.filter((e) => {
@@ -118,7 +120,7 @@ export function searchTransactions(
     if (!needle) return true;
     return (
       e.note.toLowerCase().includes(needle) ||
-      getCategory(e.category).label.toLowerCase().includes(needle)
+      categoryName(e.category, language).toLowerCase().includes(needle)
     );
   });
 }

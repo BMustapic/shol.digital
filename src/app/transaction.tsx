@@ -10,7 +10,9 @@ import { Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { addDays, addMonths, dayLabel, isDateBetween, monthOf } from '@/lib/dates';
 import { datesUpTo, describeSchedule, FREQUENCIES, nextDateAfter } from '@/lib/recurrence';
+import type { Language } from '@/lib/languages';
 import type { Frequency } from '@/lib/types';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 
 /** How far back a new series may start, as every date since then gets an entry. */
@@ -20,6 +22,8 @@ const MONTHS_BACK = 24;
 export default function TransactionScreen() {
   const { id, repeat } = useLocalSearchParams<{ id?: string; repeat?: string }>();
   const today = useToday();
+  const language = useLanguage();
+  const text = language.entry;
   const { transactions, recurring, ...store } = useStore();
   const { busy, save } = useSave();
 
@@ -31,8 +35,8 @@ export default function TransactionScreen() {
 
   if (id && !existing) {
     return (
-      <ModalScreen title="Edit entry">
-        <EmptyState title="Entry not found" message="It may have been deleted." />
+      <ModalScreen title={text.editTitle}>
+        <EmptyState title={text.notFound} message={text.notFoundHelp} />
       </ModalScreen>
     );
   }
@@ -66,18 +70,17 @@ export default function TransactionScreen() {
     save(() => store.deleteTransaction(existing.id));
   };
 
-  const noun = fields.kind === 'income' ? 'income' : 'expense';
   const saveLabel =
     fields.missing ??
-    (!dateOk ? 'Choose another date' : existing ? 'Save changes' : `Add ${noun}`);
+    (!dateOk ? text.chooseDate : existing ? text.saveChanges : text.add[fields.kind]);
 
   return (
     <ModalScreen
-      title={existing ? `Edit ${noun}` : `New ${noun}`}
+      title={existing ? text.edit[fields.kind] : text.new[fields.kind]}
       action={
         existing && (
           <RoundButton
-            label="Delete entry"
+            label={text.delete}
             icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
             color="danger"
             onPress={onDelete}
@@ -92,9 +95,9 @@ export default function TransactionScreen() {
       <Card style={styles.card}>
         <NoteInput fields={fields} />
         <View style={styles.chips}>
-          <Chip label="Today" selected={date === today} onPress={() => setDate(today)} />
+          <Chip label={language.today} selected={date === today} onPress={() => setDate(today)} />
           <Chip
-            label="Yesterday"
+            label={language.yesterday}
             selected={date === addDays(today, -1)}
             onPress={() => setDate(addDays(today, -1))}
           />
@@ -104,13 +107,13 @@ export default function TransactionScreen() {
 
       {series ? (
         <Card style={styles.card}>
-          <Txt variant="heading">{describeSchedule(series)}</Txt>
+          <Txt variant="heading">{describeSchedule(series, language)}</Txt>
           <Txt variant="small" color="textSecondary">
-            Changes on this screen affect only this entry.
+            {text.onlyThis}
           </Txt>
           <View style={styles.chips}>
             <Chip
-              label="Edit all future ones"
+              label={text.editFuture}
               selected={false}
               onPress={() =>
                 router.replace({ pathname: '/recurring-edit', params: { id: series.id } })
@@ -120,13 +123,13 @@ export default function TransactionScreen() {
         </Card>
       ) : (
         <Card style={styles.card}>
-          <Txt variant="heading">Repeat</Txt>
+          <Txt variant="heading">{text.repeat}</Txt>
           <View style={styles.chips}>
-            <Chip label="Once" selected={!frequency} onPress={() => chooseFrequency(null)} />
-            {FREQUENCIES.map(({ value, label }) => (
+            <Chip label={text.once} selected={!frequency} onPress={() => chooseFrequency(null)} />
+            {FREQUENCIES.map((value) => (
               <Chip
                 key={value}
-                label={label}
+                label={language.frequencies[value]}
                 selected={frequency === value}
                 onPress={() => chooseFrequency(value)}
               />
@@ -134,7 +137,7 @@ export default function TransactionScreen() {
           </View>
           {frequency && dateOk && (
             <Txt variant="small" color="textSecondary">
-              {repeatSummary({ frequency, startDate: date }, today)}
+              {repeatSummary({ frequency, startDate: date }, today, language)}
             </Txt>
           )}
         </Card>
@@ -143,11 +146,14 @@ export default function TransactionScreen() {
   );
 }
 
-function repeatSummary(schedule: { frequency: Frequency; startDate: string }, today: string) {
+function repeatSummary(
+  schedule: { frequency: Frequency; startDate: string },
+  today: string,
+  language: Language
+) {
   const due = datesUpTo(schedule, today).length;
-  const next = dayLabel(nextDateAfter(schedule, today), today);
-  const added = due === 0 ? '' : due === 1 ? ' Adds 1 entry now.' : ` Adds ${due} entries now.`;
-  return `${describeSchedule(schedule)}.${added} ${due === 0 ? 'First' : 'Next'}: ${next}.`;
+  const next = dayLabel(nextDateAfter(schedule, today), today, language);
+  return language.entry.repeatSummary(describeSchedule(schedule, language), due, next);
 }
 
 const styles = StyleSheet.create({

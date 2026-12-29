@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { getCategory } from '@/constants/categories';
+import { categoryName } from '@/constants/categories';
 import { Space } from '@/constants/theme';
 import { formatSigned } from '@/lib/money';
 import { net } from '@/lib/summary';
 import type { Transaction } from '@/lib/types';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -22,15 +23,16 @@ export function TransactionRow({
   detail?: string;
 }) {
   const { colors } = useTheme();
+  const language = useLanguage();
   const { currency } = useStore().settings;
   const { id, kind, note, addedBy, recurringId } = transaction;
-  const category = getCategory(transaction.category).label;
+  const category = categoryName(transaction.category, language);
   const secondLine = [note ? category : null, detail, addedBy].filter(Boolean).join(' · ');
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityHint="Opens this entry for editing"
+      accessibilityHint={language.transactions.opensEntry}
       onPress={() => router.push({ pathname: '/transaction', params: { id } })}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.pressed }]}>
       <CategoryIcon category={transaction.category} />
@@ -44,7 +46,7 @@ export function TransactionRow({
         </View>
       </View>
       <Txt color={kind === 'income' ? 'positive' : 'text'}>
-        {formatSigned(net([transaction]), currency)}
+        {formatSigned(net([transaction]), currency, language)}
       </Txt>
     </Pressable>
   );

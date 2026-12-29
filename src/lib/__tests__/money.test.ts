@@ -1,3 +1,5 @@
+import { en } from '../languages/en';
+import { hr } from '../languages/hr';
 import {
   amountToText,
   CURRENCIES,
@@ -44,23 +46,23 @@ test.each([
 
 test('an amount survives the trip into the edit field and back', () => {
   for (const cents of [1, 10, 99, 100, 110, 1999, 123456789]) {
-    expect(parseAmount(amountToText(cents, 2))).toBe(cents);
+    expect(parseAmount(amountToText(cents, 2, en))).toBe(cents);
   }
 });
 
-test('formats by locale and splits off the decimals', () => {
-  const en = formatMoney(128450, 'EUR', { locale: 'en-US' });
-  expect(en).toBe('€1,284.50');
-  expect(splitMoney(en)).toEqual({ main: '€1,284', decimals: '.50', suffix: '' });
+test('formats by language and splits off the decimals', () => {
+  const british = formatMoney(128450, 'EUR', en);
+  expect(british).toBe('€1,284.50');
+  expect(splitMoney(british)).toEqual({ main: '€1,284', decimals: '.50', suffix: '' });
 
-  const hr = splitMoney(formatMoney(128450, 'EUR', { locale: 'hr-HR' }));
-  expect(hr.main).toBe('1.284');
-  expect(hr.decimals).toBe(',50');
-  expect(hr.suffix.trim()).toBe('€');
+  const croatian = splitMoney(formatMoney(128450, 'EUR', hr));
+  expect(croatian.main).toBe('1.284');
+  expect(croatian.decimals).toBe(',50');
+  expect(croatian.suffix.trim()).toBe('€');
 
-  expect(splitMoney(formatMoney(123400, 'JPY', { locale: 'en-US' })).main).toBe('¥1,234');
+  expect(splitMoney(formatMoney(123400, 'JPY', en)).main).toBe('JP¥1,234');
 });
 
 test('every offered currency can be formatted', () => {
-  for (const { code } of CURRENCIES) expect(formatMoney(12345, code)).toMatch(/12/);
+  for (const { code } of CURRENCIES) expect(formatMoney(12345, code, en)).toMatch(/12/);
 });

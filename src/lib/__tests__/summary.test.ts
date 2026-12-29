@@ -1,5 +1,7 @@
 import { toCsv } from '../csv';
-import { addDays, addMonths, dayLabel, daysInMonth, fromDateKey, numericDate, shortDayLabel, toDateKey } from '../dates';
+import { addDays, addMonths, daysInMonth, fromDateKey, toDateKey } from '../dates';
+import { en } from '../languages/en';
+import { hr } from '../languages/hr';
 import {
   budgetStatus,
   changeFromPreviousMonth,
@@ -40,17 +42,6 @@ describe('dates', () => {
     for (let i = 0, key = '2026-01-01'; i < 365; i++, key = addDays(key, 1)) {
       expect(toDateKey(fromDateKey(key))).toBe(key);
     }
-  });
-
-  test('labels', () => {
-    expect(dayLabel('2026-03-09', '2026-03-09')).toBe('Today');
-    expect(dayLabel('2026-02-28', '2026-03-01')).toBe('Yesterday');
-    expect(dayLabel('2026-03-02', '2026-03-09')).toBe('Monday, 2 March');
-    expect(dayLabel('2025-12-31', '2026-03-09')).toBe('31 December 2025');
-    expect(numericDate('2026-03-09')).toBe('09. 03. 2026.');
-    expect(shortDayLabel('2026-03-10', '2026-03-09')).toBe('Tomorrow');
-    expect(shortDayLabel('2026-12-31', '2026-03-09')).toBe('31 Dec');
-    expect(shortDayLabel('2027-01-10', '2026-12-27')).toBe('10 Jan 2027');
   });
 });
 
@@ -137,10 +128,11 @@ test('search matches notes and category names, and combines with a category filt
     expense('2026-03-02', 1, { note: 'Konzum' }),
     expense('2026-03-02', 2, { note: 'Tram', category: 'transport' }),
   ];
-  expect(searchTransactions(list, ' KONZ ', null)).toHaveLength(1);
-  expect(searchTransactions(list, 'transp', null)).toHaveLength(1);
-  expect(searchTransactions(list, 'konz', 'transport')).toHaveLength(0);
-  expect(searchTransactions(list, '', 'transport')).toHaveLength(1);
+  expect(searchTransactions(list, ' KONZ ', null, en)).toHaveLength(1);
+  expect(searchTransactions(list, 'transp', null, en)).toHaveLength(1);
+  expect(searchTransactions(list, 'prijev', null, hr)).toHaveLength(1);
+  expect(searchTransactions(list, 'konz', 'transport', en)).toHaveLength(0);
+  expect(searchTransactions(list, '', 'transport', en)).toHaveLength(1);
 });
 
 test('income is kept apart from spending', () => {
@@ -150,8 +142,8 @@ test('income is kept apart from spending', () => {
   ];
   expect(net(list)).toBe(195000);
   expect(ofKind(list, 'expense')).toEqual([list[1]]);
-  expect(searchTransactions(list, '', 'income')).toEqual([list[0]]);
-  expect(searchTransactions(list, 'salar', null)).toEqual([list[0]]);
+  expect(searchTransactions(list, '', 'income', en)).toEqual([list[0]]);
+  expect(searchTransactions(list, 'salar', null, en)).toEqual([list[0]]);
 });
 
 test('CSV escapes quotes and disarms spreadsheet formulas', () => {

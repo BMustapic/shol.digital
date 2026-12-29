@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { Font } from '@/constants/theme';
-import { numericDate } from '@/lib/dates';
+import { useLanguage } from '@/store/language';
 import { useTheme } from '@/store/theme';
 
 type DateFieldProps = {
@@ -16,6 +16,7 @@ type DateFieldProps = {
  * can't change that, so the field is invisible and lies over a date we write ourselves.
  */
 export function DateField({ value, min, max, onChange }: DateFieldProps) {
+  const language = useLanguage();
   const { scheme, colors } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
@@ -32,10 +33,10 @@ export function DateField({ value, min, max, onChange }: DateFieldProps) {
         padding: '0 14px',
         font: `16px ${Font.medium}`,
       }}>
-      <span aria-hidden>{numericDate(value)}</span>
+      <span aria-hidden>{language.numericDate(value)}</span>
       <input
         type="date"
-        aria-label="Date"
+        aria-label={language.entry.date}
         value={value}
         min={min}
         max={max}

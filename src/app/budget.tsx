@@ -7,13 +7,18 @@ import { Button, Txt } from '@/components/ui';
 import { Space } from '@/constants/theme';
 import { showError } from '@/lib/confirm';
 import { amountToText, currencyDecimals, parseAmount } from '@/lib/money';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 
 export default function BudgetScreen() {
+  const language = useLanguage();
+  const text = language.budget;
   const { settings, updateSettings } = useStore();
   const { currency, monthlyBudgetCents } = settings;
   const [amount, setAmount] = useState(() =>
-    monthlyBudgetCents === null ? '' : amountToText(monthlyBudgetCents, currencyDecimals(currency))
+    monthlyBudgetCents === null
+      ? ''
+      : amountToText(monthlyBudgetCents, currencyDecimals(currency), language)
   );
   const cents = parseAmount(amount);
 
@@ -22,28 +27,28 @@ export default function BudgetScreen() {
       await updateSettings({ monthlyBudgetCents: value });
       closeModal();
     } catch {
-      showError('Could not save the budget', 'Please try again.');
+      showError(text.saveFailed, language.tryAgain);
     }
   };
 
   return (
     <ModalScreen
-      title="Monthly budget"
+      title={text.title}
       footer={
         <View style={styles.footer}>
           {monthlyBudgetCents !== null && (
-            <Button tone="danger" label="Remove budget" onPress={() => save(null)} />
+            <Button tone="danger" label={text.remove} onPress={() => save(null)} />
           )}
           <Button
-            label={cents === null ? 'Enter an amount' : 'Save budget'}
+            label={cents === null ? language.entry.enterAmount : text.save}
             disabled={cents === null}
             onPress={() => save(cents)}
           />
         </View>
       }>
-      <AmountInput label="Monthly budget" value={amount} onChange={setAmount} autoFocus />
+      <AmountInput label={text.title} value={amount} onChange={setAmount} autoFocus />
       <Txt variant="small" color="textSecondary" style={styles.hint}>
-        The same amount applies to every month. Income doesn’t change it.
+        {text.help}
       </Txt>
     </ModalScreen>
   );

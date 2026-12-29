@@ -5,12 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TransactionRow } from '@/components/transaction-row';
 import { Chip, EmptyState, Icon, RoundButton, Txt } from '@/components/ui';
-import { CATEGORIES } from '@/constants/categories';
+import { CATEGORIES, categoryName } from '@/constants/categories';
 import { Font, MaxWidth, Radius, Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { dayLabel } from '@/lib/dates';
 import { formatSigned } from '@/lib/money';
 import { type Filter, groupByDay, searchTransactions } from '@/lib/summary';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -18,11 +19,13 @@ export default function TransactionsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const today = useToday();
+  const language = useLanguage();
+  const text = language.transactions;
   const { transactions, settings } = useStore();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(null);
 
-  const days = groupByDay(searchTransactions(transactions, query, filter));
+  const days = groupByDay(searchTransactions(transactions, query, filter, language));
 
   return (
     <View
@@ -33,10 +36,10 @@ export default function TransactionsScreen() {
       <View style={styles.header}>
         <View style={styles.titleLine}>
           <Txt variant="title" accessibilityRole="header">
-            Transactions
+            {language.tabs.transactions}
           </Txt>
           <RoundButton
-            label="Add entry"
+            label={text.add}
             icon={{ ios: 'plus', android: 'add', web: 'add' }}
             background="accent"
             color="onAccent"
@@ -50,10 +53,10 @@ export default function TransactionsScreen() {
             color="textSecondary"
           />
           <TextInput
-            accessibilityLabel="Search transactions"
+            accessibilityLabel={text.search}
             value={query}
             onChangeText={setQuery}
-            placeholder="Search"
+            placeholder={text.searchPlaceholder}
             placeholderTextColor={colors.textSecondary}
             selectionColor={colors.accent}
             autoCorrect={false}
@@ -70,16 +73,16 @@ export default function TransactionsScreen() {
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.chips}>
-          <Chip label="All" selected={filter === null} onPress={() => setFilter(null)} />
+          <Chip label={text.all} selected={filter === null} onPress={() => setFilter(null)} />
           <Chip
-            label="Income"
+            label={text.income}
             selected={filter === 'income'}
             onPress={() => setFilter(filter === 'income' ? null : 'income')}
           />
           {CATEGORIES.expense.map((c) => (
             <Chip
               key={c.id}
-              label={c.label}
+              label={categoryName(c.id, language)}
               selected={filter === c.id}
               onPress={() => setFilter(filter === c.id ? null : c.id)}
             />
@@ -97,10 +100,10 @@ export default function TransactionsScreen() {
         renderSectionHeader={({ section }) => (
           <View style={styles.day}>
             <Txt variant="label" color="textSecondary" accessibilityRole="header">
-              {dayLabel(section.date, today)}
+              {dayLabel(section.date, today, language)}
             </Txt>
             <Txt variant="label" color="textSecondary">
-              {formatSigned(section.netCents, settings.currency)}
+              {formatSigned(section.netCents, settings.currency, language)}
             </Txt>
           </View>
         )}
@@ -117,9 +120,9 @@ export default function TransactionsScreen() {
         )}
         ListEmptyComponent={
           transactions.length === 0 ? (
-            <EmptyState title="Nothing here yet" message="Tap + to record your first expense or income." />
+            <EmptyState title={language.nothingYet} message={text.empty} />
           ) : (
-            <EmptyState title="Nothing found" message="Try another word or category." />
+            <EmptyState title={text.nothingFound} message={text.nothingFoundHelp} />
           )
         }
       />

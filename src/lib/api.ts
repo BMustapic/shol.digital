@@ -23,10 +23,11 @@ export type Api = {
   sync(token: string, request: SyncRequest): Promise<SyncResponse>;
 };
 
-/** The server answered, but refused. `message` is written for people. */
+/** The server answered, but refused. The app has a text for each `code`. */
 export class ServerError extends Error {
   constructor(
     readonly status: number,
+    readonly code: string,
     message: string
   ) {
     super(message);
@@ -56,8 +57,8 @@ async function post<T>(path: string, body: unknown, token?: string): Promise<T> 
   // 502-504 come from Caddy while the server behind it is starting or stopped.
   if (response.status >= 502) throw new UnreachableError('The home server is not running');
   if (!response.ok) {
-    const message = (data as { error?: string }).error ?? `Error ${response.status}`;
-    throw new ServerError(response.status, message);
+    const { code = '', error = `Error ${response.status}` } = data as Record<string, string>;
+    throw new ServerError(response.status, code, error);
   }
   return data as T;
 }

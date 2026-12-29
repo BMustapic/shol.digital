@@ -1,3 +1,5 @@
+import type { Language } from './languages';
+
 const MAX_WHOLE_DIGITS = 9;
 
 /** The same on every phone. Totals and budgets are in this currency. */
@@ -32,10 +34,11 @@ export function currencyDecimals(currency: string): 0 | 2 {
 export function formatMoney(
   cents: number,
   currency: string,
-  options: { locale?: string; whole?: boolean } = {}
+  language: Language,
+  options: { whole?: boolean } = {}
 ): string {
   const digits = options.whole ? 0 : currencyDecimals(currency);
-  return new Intl.NumberFormat(options.locale, {
+  return new Intl.NumberFormat(language.locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: digits,
@@ -44,8 +47,8 @@ export function formatMoney(
 }
 
 /** Money in gets a plus; money out has no sign, as it is the usual case. */
-export function formatSigned(cents: number, currency: string): string {
-  return `${cents > 0 ? '+' : ''}${formatMoney(Math.abs(cents), currency)}`;
+export function formatSigned(cents: number, currency: string, language: Language): string {
+  return `${cents > 0 ? '+' : ''}${formatMoney(Math.abs(cents), currency, language)}`;
 }
 
 /**
@@ -90,9 +93,10 @@ export function parseAmount(text: string): number | null {
 }
 
 /** The reverse of parseAmount, for pre-filling an edit field. */
-export function amountToText(cents: number, decimals: number): string {
+export function amountToText(cents: number, decimals: number, language: Language): string {
   if (decimals === 0) return String(Math.round(cents / 100));
   const whole = Math.floor(cents / 100);
   const fraction = cents % 100;
-  return fraction === 0 ? String(whole) : `${whole}.${String(fraction).padStart(2, '0')}`;
+  if (fraction === 0) return String(whole);
+  return `${whole}${language.decimalSeparator}${String(fraction).padStart(2, '0')}`;
 }

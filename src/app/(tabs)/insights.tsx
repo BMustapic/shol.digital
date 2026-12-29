@@ -7,7 +7,7 @@ import { TabScreen } from '@/components/screen';
 import { Card, EmptyState, HeroAmount, RoundButton, Segments, Txt } from '@/components/ui';
 import { Space } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
-import { addMonths, monthLabel, monthName, monthOf } from '@/lib/dates';
+import { addMonths, monthLabel, monthOf } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
 import {
   changeFromPreviousMonth,
@@ -18,17 +18,17 @@ import {
   totalsByCategory,
 } from '@/lib/summary';
 import type { Kind, Transaction } from '@/lib/types';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 
 const MONTHS_SHOWN = 6;
 
-const KINDS: { value: Kind; label: string }[] = [
-  { value: 'expense', label: 'Spending' },
-  { value: 'income', label: 'Income' },
-];
+const KINDS: Kind[] = ['expense', 'income'];
 
 export default function InsightsScreen() {
   const today = useToday();
+  const language = useLanguage();
+  const text = language.insights;
   const thisMonth = monthOf(today);
   const { transactions, settings } = useStore();
   const [kind, setKind] = useState<Kind>('expense');
@@ -48,19 +48,23 @@ export default function InsightsScreen() {
   const totals = totalsByCategory(inThisMonth);
 
   return (
-    <TabScreen title="Insights">
-      <Segments options={KINDS} value={kind} onChange={setKind} />
+    <TabScreen title={language.tabs.insights}>
+      <Segments
+        options={KINDS.map((k) => ({ value: k, label: text.kinds[k] }))}
+        value={kind}
+        onChange={setKind}
+      />
       <Card style={styles.card}>
         <View style={styles.monthLine}>
           <RoundButton
-            label="Previous month"
+            label={text.previousMonth}
             icon={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
             onPress={() => setMonthsBack(monthsBack + 1)}
           />
-          <Txt variant="heading">{monthLabel(month, today)}</Txt>
+          <Txt variant="heading">{monthLabel(month, today, language)}</Txt>
           {monthsBack > 0 ? (
             <RoundButton
-              label="Next month"
+              label={text.nextMonth}
               icon={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
               onPress={() => setMonthsBack(monthsBack - 1)}
             />
@@ -69,7 +73,7 @@ export default function InsightsScreen() {
           )}
         </View>
         <View style={styles.total}>
-          <HeroAmount value={formatMoney(sum(inThisMonth), settings.currency)} size={40} />
+          <HeroAmount value={formatMoney(sum(inThisMonth), settings.currency, language)} size={40} />
           <ChangeText entries={entries} month={month} today={today} />
         </View>
         <MonthChart
@@ -83,11 +87,11 @@ export default function InsightsScreen() {
       </Card>
 
       <Card style={styles.card}>
-        <Txt variant="heading">By category</Txt>
+        <Txt variant="heading">{text.byCategory}</Txt>
         {totals.length === 0 ? (
           <EmptyState
-            title={kind === 'income' ? 'No income' : 'No expenses'}
-            message={`Nothing was recorded in ${monthLabel(month, today)}.`}
+            title={text.none[kind]}
+            message={text.nothingIn(monthLabel(month, today, language))}
           />
         ) : (
           <CategoryBars totals={totals} />
@@ -106,18 +110,15 @@ function ChangeText({
   month: string;
   today: string;
 }) {
+  const language = useLanguage();
   const { settings } = useStore();
   const change = changeFromPreviousMonth(entries, month, today);
   if (!change) return null;
 
-  const previous = monthName(addMonths(month, -1));
-  const reference = change.partial ? `at this point in ${previous}` : `in ${previous}`;
-  const amount = formatMoney(Math.abs(change.cents), settings.currency);
+  const amount = formatMoney(Math.abs(change.cents), settings.currency, language);
   return (
     <Txt variant="small" color="textSecondary">
-      {change.cents === 0
-        ? `Same as ${reference}`
-        : `${amount} ${change.cents > 0 ? 'more' : 'less'} than ${reference}`}
+      {language.insights.change(change.cents, amount, addMonths(month, -1), change.partial)}
     </Txt>
   );
 }

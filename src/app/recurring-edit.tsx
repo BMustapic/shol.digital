@@ -11,12 +11,15 @@ import { useToday } from '@/hooks/use-today';
 import { confirmDelete } from '@/lib/confirm';
 import { addDays, isDateBetween } from '@/lib/dates';
 import { describeSchedule, FREQUENCIES, nextDateAfter } from '@/lib/recurrence';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 
 /** Edits a series. Entries it already created stay as they are. */
 export default function RecurringEditScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const today = useToday();
+  const language = useLanguage();
+  const text = language.series;
   const { recurring, updateRecurring, stopRecurring } = useStore();
   const { busy, save } = useSave();
 
@@ -28,8 +31,8 @@ export default function RecurringEditScreen() {
 
   if (!series) {
     return (
-      <ModalScreen title="Recurring">
-        <EmptyState title="Not found" message="It may have been stopped." />
+      <ModalScreen title={language.recurring}>
+        <EmptyState title={text.notFound} message={text.notFoundHelp} />
       </ModalScreen>
     );
   }
@@ -48,18 +51,17 @@ export default function RecurringEditScreen() {
   };
 
   const onStop = () => {
-    const message = 'Entries that were already added stay. No new ones will be added.';
-    if (confirmDelete('Stop repeating?', message)) save(() => stopRecurring(series.id));
+    if (confirmDelete(text.stopQuestion, text.stopHelp)) save(() => stopRecurring(series.id));
   };
 
   return (
     <ModalScreen
-      title={fields.kind === 'income' ? 'Recurring income' : 'Recurring expense'}
+      title={text.title[fields.kind]}
       footer={
         <View style={styles.footer}>
-          <Button tone="danger" label="Stop repeating" disabled={busy} onPress={onStop} />
+          <Button tone="danger" label={text.stop} disabled={busy} onPress={onStop} />
           <Button
-            label={fields.missing ?? (dateOk ? 'Save changes' : 'Choose another date')}
+            label={fields.missing ?? (dateOk ? language.entry.saveChanges : language.entry.chooseDate)}
             disabled={busy || !fields.value || !dateOk}
             onPress={onSave}
           />
@@ -69,22 +71,22 @@ export default function RecurringEditScreen() {
       <Card style={styles.card}>
         <NoteInput fields={fields} />
         <View style={styles.chips}>
-          {FREQUENCIES.map(({ value, label }) => (
+          {FREQUENCIES.map((value) => (
             <Chip
               key={value}
-              label={label}
+              label={language.frequencies[value]}
               selected={frequency === value}
               onPress={() => setFrequency(value)}
             />
           ))}
         </View>
         <View style={styles.chips}>
-          <Txt>Next on</Txt>
+          <Txt>{text.nextOn}</Txt>
           <DateField value={next} min={tomorrow} max={last} onChange={setNext} />
         </View>
         {dateOk && (
           <Txt variant="small" color="textSecondary">
-            {describeSchedule({ frequency, startDate })}. Past entries don’t change.
+            {text.pastStay(describeSchedule({ frequency, startDate }, language))}
           </Txt>
         )}
       </Card>

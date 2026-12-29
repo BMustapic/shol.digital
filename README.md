@@ -15,6 +15,7 @@ cloud service.
 - **Everything is shared.** Each entry shows who added it. The budget is shared too.
 - **Works away from home.** Every phone has a full copy and syncs when it is back on your Wi-Fi.
 - **Home network only.** The laptop answers private IPv4 addresses and nothing else.
+- **English or Croatian.** The app follows the phone's language unless you choose one in Settings.
 - **Also:** a monthly budget, insights by month and category, search, CSV export, and light and dark
   themes that follow the phone unless you choose one in Settings.
 
@@ -169,6 +170,7 @@ Caddy web server.
 | `src/lib/household.ts` | The phone's data and syncing |
 | `src/lib/recurrence.ts` | Dates and entries of recurring series |
 | `src/lib/local-db.ts` | Storage on the phone (IndexedDB) |
+| `src/lib/languages` | Every text of the app, one file per language. To add one, see `index.ts`. |
 | `public`, `scripts` | What makes it installable and work offline, and the check of an installed app |
 | `server` | Server, its tests, the installer and the web server configuration |
 
