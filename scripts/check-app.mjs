@@ -15,6 +15,7 @@ const [url, code, note, stopServer] = process.argv.slice(2);
 const chrome = spawn(process.env.CHROME ?? 'google-chrome', [
   '--headless',
   '--no-sandbox',
+  '--accept-lang=en-GB', // The texts below are the English ones.
   '--ignore-certificate-errors',
   `--host-resolver-rules=MAP *.local ${process.env.LAPTOP_IP ?? '127.0.0.1'}`,
   `--remote-debugging-port=${PORT}`,

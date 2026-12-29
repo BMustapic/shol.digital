@@ -2,6 +2,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { Font, Radius, Space } from '@/constants/theme';
 import { currencyDecimals, sanitizeAmount } from '@/lib/money';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -19,12 +20,13 @@ export function AmountInput({
   autoFocus?: boolean;
 }) {
   const { colors } = useTheme();
+  const language = useLanguage();
   const { currency } = useStore().settings;
   const decimals = currencyDecimals(currency);
   return (
     <View style={styles.container}>
       <TextInput
-        accessibilityLabel={`${label} in ${currency}`}
+        accessibilityLabel={language.entry.amountIn(label, currency)}
         autoFocus={autoFocus}
         value={value}
         onChangeText={(text) => onChange(sanitizeAmount(text, decimals))}

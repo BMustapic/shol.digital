@@ -1,5 +1,7 @@
 import type { CategoryId } from '@/constants/categories';
 
+import type { LANGUAGES } from './languages';
+
 export type Kind = 'expense' | 'income';
 
 type Entry = {
@@ -64,6 +66,8 @@ export type Local<T> = T & {
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+export type LanguagePreference = 'system' | keyof typeof LANGUAGES;
+
 /** How the home laptop is doing, as the server sends it. */
 export type SyncedHealth = {
   lastBackupAt: number | null;
@@ -76,6 +80,7 @@ export type LaptopHealth = SyncedHealth & { receivedAt: number };
 /** What this phone remembers for itself. */
 export type DeviceState = {
   theme: ThemePreference;
+  language: LanguagePreference;
   /** Set once the phone is paired. */
   name: string | null;
   token: string | null;

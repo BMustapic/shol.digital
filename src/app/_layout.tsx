@@ -3,11 +3,14 @@ import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { useFonts } from 'expo-font';
+import { getLocales } from 'expo-localization';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Welcome } from '@/components/welcome';
+import { chooseLanguage } from '@/lib/languages';
+import { LanguageProvider } from '@/store/language';
 import { StoreProvider, useStore } from '@/store/store';
 import { ThemeProvider, useTheme } from '@/store/theme';
 
@@ -31,9 +34,11 @@ export default function RootLayout() {
 
   return (
     <StoreProvider>
-      <ThemeProvider>
-        <Navigation />
-      </ThemeProvider>
+      <LanguageProvider>
+        <ThemeProvider>
+          <Navigation />
+        </ThemeProvider>
+      </LanguageProvider>
     </StoreProvider>
   );
 }
@@ -57,15 +62,16 @@ function Navigation() {
   );
 }
 
-/** Shown if the app can't start or a screen crashes. Plain colors: the theme may not exist yet. */
+/** Shown if the app can't start or a screen crashes. Plain colors and the device's language, as the settings may not exist yet. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const text = chooseLanguage('system', getLocales()[0].languageCode).crash;
   return (
     <View style={styles.error}>
-      <Text style={styles.errorTitle}>Something went wrong</Text>
-      <Text style={styles.errorText}>Everything you saved is still on this phone.</Text>
+      <Text style={styles.errorTitle}>{text.title}</Text>
+      <Text style={styles.errorText}>{text.help}</Text>
       <Text style={styles.errorText}>{error.message}</Text>
       <Pressable accessibilityRole="button" onPress={retry} style={styles.retry}>
-        <Text style={styles.retryText}>Try again</Text>
+        <Text style={styles.retryText}>{text.retry}</Text>
       </Pressable>
     </View>
   );

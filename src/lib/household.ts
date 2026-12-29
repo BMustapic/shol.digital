@@ -11,6 +11,7 @@ import { HOUSEHOLD_CURRENCY } from './money';
 import { createOccurrence, datesUpTo, occurrenceId } from './recurrence';
 import type {
   DeviceState,
+  LanguagePreference,
   LaptopHealth,
   Local,
   Recurring,
@@ -32,16 +33,23 @@ export type Snapshot = {
   transactions: Transaction[];
   /** Series that are still running. */
   recurring: Recurring[];
-  settings: SharedSettings & { theme: ThemePreference };
+  settings: SharedSettings & { theme: ThemePreference; language: LanguagePreference };
   /** null until this phone is paired. */
   name: string | null;
   /** The last known state of the laptop, or null. */
   health: LaptopHealth | null;
-  sync: { status: SyncStatus; pending: number; lastSyncedAt: number | null; error: string | null };
+  sync: {
+    status: SyncStatus;
+    pending: number;
+    lastSyncedAt: number | null;
+    /** The server's code for what went wrong. Empty for a problem on this phone. */
+    error: string | null;
+  };
 };
 
 const NEW_DEVICE: DeviceState = {
   theme: 'system',
+  language: 'system',
   name: null,
   token: null,
   epoch: null,
@@ -130,6 +138,7 @@ export class Household {
         currency: HOUSEHOLD_CURRENCY,
         monthlyBudgetCents: setting('monthlyBudgetCents', null),
         theme: this.device.theme,
+        language: this.device.language,
       },
       name: this.device.token ? this.device.name : null,
       health: this.device.health,
@@ -211,6 +220,11 @@ export class Household {
 
   async setTheme(theme: ThemePreference): Promise<void> {
     await this.saveDevice({ theme });
+    this.publish();
+  }
+
+  async setLanguage(language: LanguagePreference): Promise<void> {
+    await this.saveDevice({ language });
     this.publish();
   }
 
@@ -348,7 +362,10 @@ export class Household {
       }
       await this.addDueEntries().catch(console.error);
       if (error instanceof UnreachableError) this.setStatus('away');
-      else this.setStatus('error', error instanceof Error ? error.message : String(error));
+      else {
+        console.error(error); // The app only shows a general text for most problems.
+        this.setStatus('error', error instanceof ServerError ? error.code : '');
+      }
     }
   }
 

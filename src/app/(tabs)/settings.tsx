@@ -12,85 +12,105 @@ import { exportCsv } from '@/lib/export-csv';
 import { backupText, warningTexts } from '@/lib/health-text';
 import { formatMoney } from '@/lib/money';
 import { syncText } from '@/lib/sync-text';
-import type { ThemePreference } from '@/lib/types';
+import { LANGUAGES } from '@/lib/languages';
+import type { LanguagePreference, ThemePreference } from '@/lib/types';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 
-const THEMES: { value: ThemePreference; label: string }[] = [
-  { value: 'system', label: 'Device' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
+const THEMES: ThemePreference[] = ['system', 'light', 'dark'];
+const LANGUAGE_CHOICES = ['system', ...Object.keys(LANGUAGES)] as LanguagePreference[];
 
 export default function SettingsScreen() {
   const today = useToday();
-  const { transactions, recurring, settings, setTheme, name, health, sync, syncNow } =
+  const language = useLanguage();
+  const text = language.settings;
+  const { transactions, recurring, settings, setTheme, setLanguage, name, health, sync, syncNow } =
     useStore();
   const { currency, monthlyBudgetCents, theme } = settings;
 
   const onExport = async () => {
     if (transactions.length === 0) {
-      showError('Nothing to export', 'Add an expense or income first.');
+      showError(text.nothingToExport, text.nothingToExportHelp);
       return;
     }
     try {
       await exportCsv(toCsv(transactions, currency), `expenses-${today}.csv`);
     } catch {
-      showError('Export failed', 'The file could not be saved. Please try again.');
+      showError(text.exportFailed, text.exportFailedHelp);
     }
   };
 
   return (
-    <TabScreen title="Settings">
+    <TabScreen title={language.tabs.settings}>
       <Card style={styles.appearance}>
-        <Txt variant="heading">Appearance</Txt>
+        <Txt variant="heading">{text.appearance}</Txt>
         <View style={styles.themes}>
-          {THEMES.map(({ value, label }) => (
+          {THEMES.map((value) => (
             <Chip
               key={value}
-              label={label}
+              label={text.themes[value]}
               selected={theme === value}
               onPress={() => setTheme(value)}
             />
           ))}
         </View>
         <Txt variant="small" color="textSecondary">
-          {theme === 'system'
-            ? 'Changes between light and dark with your device.'
-            : `Always ${theme}, whatever your device uses.`}
+          {text.themeHelp[theme]}
+        </Txt>
+      </Card>
+
+      <Card style={styles.appearance}>
+        <Txt variant="heading">{text.language}</Txt>
+        <View style={styles.themes}>
+          {LANGUAGE_CHOICES.map((value) => (
+            <Chip
+              key={value}
+              label={value === 'system' ? text.deviceLanguage : LANGUAGES[value].name}
+              selected={settings.language === value}
+              onPress={() => setLanguage(value)}
+            />
+          ))}
+        </View>
+        <Txt variant="small" color="textSecondary">
+          {text.languageHelp}
         </Txt>
       </Card>
 
       <Card style={styles.rows}>
         <Row
           icon={{ ios: 'target', android: 'target', web: 'target' }}
-          label="Monthly budget"
-          value={monthlyBudgetCents === null ? 'Not set' : formatMoney(monthlyBudgetCents, currency)}
+          label={language.budget.title}
+          value={
+            monthlyBudgetCents === null
+              ? language.budget.notSet
+              : formatMoney(monthlyBudgetCents, currency, language)
+          }
           onPress={() => router.push('/budget')}
         />
         <Row
           icon={REPEAT_ICON}
-          label="Recurring"
-          value={recurring.length === 0 ? 'None' : String(recurring.length)}
+          label={language.recurring}
+          value={recurring.length === 0 ? text.noRecurring : String(recurring.length)}
           onPress={() => router.push('/recurring')}
         />
         <Row
           icon={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }}
-          label="Export as CSV"
+          label={text.export}
           onPress={onExport}
         />
       </Card>
 
       <Card style={styles.sync}>
-        <Txt variant="heading">Home server</Txt>
+        <Txt variant="heading">{text.server}</Txt>
         <Txt variant="small" color="textSecondary">
-          {syncText(sync)} You are signed in as {name}.
+          {syncText(sync, language)} {text.signedInAs(name ?? '')}
         </Txt>
         {health && (
           <Txt variant="small" color="textSecondary">
-            {backupText(health, sync.status)}
+            {backupText(health, sync.status, language)}
           </Txt>
         )}
-        {warningTexts(health).map(({ id, title, advice }) => (
+        {warningTexts(health, language).map(({ id, title, advice }) => (
           <View key={id}>
             <Txt color="danger">{title}</Txt>
             <Txt variant="small" color="textSecondary">
@@ -99,7 +119,7 @@ export default function SettingsScreen() {
           </View>
         ))}
         <View style={styles.themes}>
-          <Chip label="Sync now" selected={false} onPress={syncNow} />
+          <Chip label={text.syncNow} selected={false} onPress={syncNow} />
         </View>
       </Card>
     </TabScreen>

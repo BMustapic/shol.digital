@@ -1,8 +1,8 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Space } from '@/constants/theme';
-import { monthName, monthShort } from '@/lib/dates';
 import { formatMoney } from '@/lib/money';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -21,6 +21,7 @@ export function MonthChart({
   onSelect: (month: string) => void;
 }) {
   const { colors } = useTheme();
+  const language = useLanguage();
   const { currency } = useStore().settings;
   const largest = Math.max(1, ...months.map((m) => m.cents));
 
@@ -34,7 +35,7 @@ export function MonthChart({
             key={month}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={`${monthName(month)}, ${formatMoney(cents, currency)}`}
+            accessibilityLabel={`${language.monthName(month)}, ${formatMoney(cents, currency, language)}`}
             onPress={() => onSelect(month)}
             style={styles.column}>
             <View style={styles.plot}>
@@ -43,7 +44,7 @@ export function MonthChart({
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 color={active ? 'text' : 'textSecondary'}>
-                {cents > 0 ? formatMoney(cents, currency, { whole: true }) : ''}
+                {cents > 0 ? formatMoney(cents, currency, language, { whole: true }) : ''}
               </Txt>
               <View
                 style={[
@@ -56,7 +57,7 @@ export function MonthChart({
               />
             </View>
             <Txt variant="label" color={active ? 'text' : 'textSecondary'}>
-              {monthShort(month)}
+              {language.monthShort(month)}
             </Txt>
           </Pressable>
         );

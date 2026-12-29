@@ -88,9 +88,12 @@ ADDED_COLUMNS = {
 
 
 class ApiError(Exception):
-    def __init__(self, status, message):
+    """The app translates `code`. `message` is for older apps."""
+
+    def __init__(self, status, code, message):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 # --- Database ---------------------------------------------------------------------------------
@@ -228,12 +231,12 @@ SETTING_RULES = {
 
 def check_row(row, rules, optional=()):
     if not isinstance(row, dict):
-        raise ApiError(400, "Entry is not an object")
+        raise ApiError(400, "invalid_entry", "Entry is not an object")
     for field, valid in rules.items():
         if field not in row and field in optional:
             continue
         if field not in row or not valid(row[field]):
-            raise ApiError(400, f"Entry has an invalid {field}")
+            raise ApiError(400, "invalid_entry", f"Entry has an invalid {field}")
 
 
 def check_setting(row):
@@ -245,7 +248,7 @@ def check_setting(row):
         or not SETTING_RULES[row["key"]](row["value"])
         or not is_int(row.get("updatedAt"), 1, MAX_TIME)
     ):
-        raise ApiError(400, "Invalid setting")
+        raise ApiError(400, "invalid_setting", "Invalid setting")
 
 
 # --- Pairing ------------------------------------------------------------------------------------
@@ -262,16 +265,16 @@ def pair(body):
     name = " ".join(str(body.get("name", "")).split())
     code = re.sub(r"\D", "", str(body.get("code", "")))
     if not 1 <= len(name) <= 40:
-        raise ApiError(400, "Enter your name")
+        raise ApiError(400, "missing_name", "Enter your name")
     with _failures_lock:
         now = time.monotonic()
         _failures[:] = [t for t in _failures if now - t < FAILURE_WINDOW]
         if len(_failures) >= MAX_FAILURES:
-            raise ApiError(429, "Too many wrong codes. Try again in 10 minutes.")
+            raise ApiError(429, "too_many_codes", "Too many wrong codes. Try again in 10 minutes.")
         with database() as db:
             if not hmac.compare_digest(code, get_meta(db, "code")):
                 _failures.append(now)
-                raise ApiError(403, "That code is not right")
+                raise ApiError(403, "wrong_code", "That code is not right")
             # The same name on a second phone is the same person.
             members = db.execute("SELECT id, name FROM members").fetchall()
             member = next((m for m in members if m["name"].casefold() == name.casefold()), None)
@@ -366,11 +369,11 @@ def sync(token, body):
     recurring = body.get("recurring", [])
     since, epoch = body.get("since"), body.get("epoch")
     if not all(isinstance(rows, list) for rows in (expenses, settings, recurring)):
-        raise ApiError(400, "Missing changes")
+        raise ApiError(400, "invalid_request", "Missing changes")
     if not is_int(version, 1, 10**6) or not is_int(since, 0, 2**53):
-        raise ApiError(400, "Invalid position")
+        raise ApiError(400, "invalid_request", "Invalid position")
     if not (epoch is None or isinstance(epoch, str)):
-        raise ApiError(400, "Invalid position")
+        raise ApiError(400, "invalid_request", "Invalid position")
     for row in expenses:
         check_row(row, EXPENSE_RULES, optional=("kind", "recurringId"))
     for row in recurring:
@@ -383,7 +386,7 @@ def sync(token, body):
             "SELECT id FROM devices WHERE token_hash = ?", (hash_token(token),)
         ).fetchone()
         if not device:
-            raise ApiError(401, "This device is not paired")
+            raise ApiError(401, "not_paired", "This device is not paired")
         db.execute(
             "UPDATE devices SET last_sync_at = ? WHERE id = ?", (int(time.time()), device["id"])
         )
@@ -439,14 +442,14 @@ class Handler(BaseHTTPRequestHandler):
                 scheme, _, token = self.headers.get("Authorization", "").partition(" ")
                 self.reply(200, sync(token if scheme == "Bearer" else "", body))
             else:
-                self.reply(404, {"error": "Not found"})
+                raise ApiError(404, "invalid_request", "Not found")
         except ApiError as error:
-            self.reply(error.status, {"error": str(error)})
+            self.reply(error.status, {"error": str(error), "code": error.code})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True  # The phone left the network; it will send it again.
         except Exception as error:  # Keep serving, and leave a trace in the system log.
             print(f"{self.path}: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
-            self.reply(500, {"error": "The server had a problem"})
+            self.reply(500, {"error": "The server had a problem", "code": "server_problem"})
 
     def read_json(self):
         try:
@@ -455,13 +458,14 @@ class Handler(BaseHTTPRequestHandler):
             length = -1
         if not 0 <= length <= MAX_BODY:
             self.close_connection = True  # The body was not read, so the connection can't be reused.
-            raise ApiError(413 if length > MAX_BODY else 411, "Unexpected request size")
+            status = 413 if length > MAX_BODY else 411
+            raise ApiError(status, "invalid_request", "Unexpected request size")
         try:
             body = json.loads(self.rfile.read(length))
         except (ValueError, RecursionError):
-            raise ApiError(400, "Not valid JSON") from None
+            raise ApiError(400, "invalid_request", "Not valid JSON") from None
         if not isinstance(body, dict):
-            raise ApiError(400, "Not an object")
+            raise ApiError(400, "invalid_request", "Not an object")
         return body
 
     def reply(self, status, data):

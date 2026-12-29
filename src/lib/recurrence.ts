@@ -1,21 +1,8 @@
-import {
-  addDays,
-  addMonths,
-  dayOfMonth,
-  daysInMonth,
-  monthName,
-  monthOf,
-  ordinal,
-  weekdayName,
-} from './dates';
+import { addDays, addMonths, dayOfMonth, daysInMonth, monthOf } from './dates';
+import type { Language } from './languages';
 import type { Frequency, Recurring, Transaction } from './types';
 
-export const FREQUENCIES: { value: Frequency; label: string }[] = [
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'biweekly', label: 'Every 2 weeks' },
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
-];
+export const FREQUENCIES: Frequency[] = ['weekly', 'biweekly', 'monthly', 'yearly'];
 
 /** More than 19 years of weekly entries. Only there to stop a runaway loop. */
 const MAX_DATES = 1000;
@@ -51,18 +38,8 @@ export function nextDateAfter(schedule: Schedule, day: string): string {
 }
 
 /** "Every month on the 5th" */
-export function describeSchedule({ frequency, startDate }: Schedule): string {
-  const day = dayOfMonth(startDate);
-  switch (frequency) {
-    case 'weekly':
-      return `Every ${weekdayName(startDate)}`;
-    case 'biweekly':
-      return `Every second ${weekdayName(startDate)}`;
-    case 'monthly':
-      return `Every month on the ${ordinal(day)}${day > 28 ? ' or the last day' : ''}`;
-    case 'yearly':
-      return `Every year on ${day} ${monthName(startDate)}`;
-  }
+export function describeSchedule(schedule: Schedule, language: Language): string {
+  return language.schedules[schedule.frequency](schedule.startDate);
 }
 
 /**

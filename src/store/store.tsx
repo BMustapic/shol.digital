@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { Household, type Snapshot } from '@/lib/household';
 import { LocalDb } from '@/lib/local-db';
 import type {
+  LanguagePreference,
   RecurringInput,
   SettingChanges,
   ThemePreference,
@@ -42,6 +43,7 @@ type Store = Snapshot & {
   stopRecurring: (id: string) => Promise<void>;
   updateSettings: (changes: SettingChanges) => Promise<void>;
   setTheme: (theme: ThemePreference) => Promise<void>;
+  setLanguage: (language: LanguagePreference) => Promise<void>;
 };
 
 const HouseholdContext = createContext<Household | null>(null);
@@ -120,5 +122,6 @@ export function useStore(): Store {
     stopRecurring: (id) => household.stopRecurring(id),
     updateSettings: (changes) => household.updateSettings(changes),
     setTheme: (theme) => household.setTheme(theme),
+    setLanguage: (language) => household.setLanguage(language),
   };
 }

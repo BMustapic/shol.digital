@@ -27,7 +27,7 @@ class FakeServer implements Api {
 
   async sync(_token: string, request: SyncRequest): Promise<SyncResponse> {
     if (!this.online) throw new UnreachableError();
-    if (!this.paired) throw new ServerError(401, 'not paired');
+    if (!this.paired) throw new ServerError(401, 'not_paired', 'not paired');
     this.requests.push(request);
     if ((request.epoch && request.epoch !== this.epoch) || request.since > this.rev) {
       return { reset: true, epoch: this.epoch };
@@ -155,6 +155,27 @@ test('remembers how the laptop was doing while away and after a restart', async 
   expect(household.getSnapshot().health).toBeNull();
 });
 
+test('keeps the language on this phone only', async () => {
+  const ana = await phone('Ana');
+  expect(ana.household.getSnapshot().settings.language).toBe('system');
+  await ana.household.setLanguage('hr');
+  await ana.household.sync();
+  expect((await ana.reopen()).getSnapshot().settings.language).toBe('hr');
+  expect((await phone('Ivo')).household.getSnapshot().settings.language).toBe('system');
+});
+
+test('keeps the code of a server error, for the translated text', async () => {
+  const { household } = await phone();
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  server.onSync = () => {
+    throw new ServerError(500, 'server_problem', 'The server had a problem');
+  };
+  await household.sync();
+  expect(household.getSnapshot().sync).toMatchObject({ status: 'error', error: 'server_problem' });
+  expect(log).toHaveBeenCalled();
+  log.mockRestore();
+});
+
 test('deleting reaches the other phone', async () => {
   const ana = (await phone('Ana')).household;
   await ana.addTransaction(lunch);
@@ -212,6 +233,7 @@ test('the budget is shared; the theme is not', async () => {
     currency: 'EUR',
     monthlyBudgetCents: 5000,
     theme: 'system',
+    language: 'system',
   });
   await ivo.updateSettings({ monthlyBudgetCents: null });
   await ivo.sync();

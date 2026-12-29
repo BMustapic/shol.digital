@@ -227,6 +227,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.post("/api/sync", [])[0], 400)
         self.assertEqual(self.post("/api/pair", None, raw="[" * 100_000)[0], 400)
         self.assertEqual(self.post("/api/other", {})[0], 404)
+        self.assertEqual(
+            self.sync("wrong")[1], {"error": "This device is not paired", "code": "not_paired"}
+        )
 
     def test_both_phones_syncing_at_once_lose_nothing(self):
         tokens = [self.pair("Ana"), self.pair("Ivo")]

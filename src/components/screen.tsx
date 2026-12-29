@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MaxWidth, Space } from '@/constants/theme';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { useLanguage } from '@/store/language';
 import { useTheme } from '@/store/theme';
 
 import { RoundButton, Txt } from './ui';
@@ -44,6 +45,7 @@ export function ModalScreen({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const language = useLanguage();
   const keyboard = useKeyboardInset();
   return (
     <View
@@ -55,7 +57,7 @@ export function ModalScreen({
         <View style={styles.side}>
           <RoundButton
             icon={{ ios: 'xmark', android: 'close', web: 'close' }}
-            label="Close"
+            label={language.close}
             onPress={closeModal}
           />
         </View>

@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { MaxWidth, Radius, Space } from '@/constants/theme';
 import { showError } from '@/lib/confirm';
+import { useLanguage } from '@/store/language';
 import { useStore } from '@/store/store';
 import { useTheme } from '@/store/theme';
 
@@ -15,6 +16,8 @@ const DELAY_MS = 150;
 /** Offers to bring back the entry that was just deleted. `bottom` keeps it above the tabs. */
 export function UndoBar({ bottom }: { bottom: number }) {
   const { colors } = useTheme();
+  const language = useLanguage();
+  const text = language.undo;
   const { lastDeleted, undoDelete } = useStore();
   const focused = useIsFocused();
   const [ready, setReady] = useState(false);
@@ -33,7 +36,7 @@ export function UndoBar({ bottom }: { bottom: number }) {
     try {
       await undoDelete(lastDeleted.id);
     } catch {
-      showError('Could not bring the entry back', 'Please try again.');
+      showError(text.failed, language.tryAgain);
     }
   };
 
@@ -43,9 +46,9 @@ export function UndoBar({ bottom }: { bottom: number }) {
       {ready && lastDeleted && (
         <View style={[styles.bar, { backgroundColor: colors.text }]}>
           <Txt variant="small" color="background" style={styles.text}>
-            {lastDeleted.fromSeries ? 'Only this one was deleted' : 'Entry deleted'}
+            {lastDeleted.fromSeries ? text.onlyThis : text.deleted}
           </Txt>
-          <Chip label="Undo" selected={false} onPress={onUndo} />
+          <Chip label={text.undo} selected={false} onPress={onUndo} />
         </View>
       )}
     </View>

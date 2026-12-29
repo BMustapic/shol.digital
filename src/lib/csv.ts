@@ -1,5 +1,6 @@
-import { getCategory } from '@/constants/categories';
+import { categoryName } from '@/constants/categories';
 
+import { en } from './languages/en';
 import type { Transaction } from './types';
 
 function cell(value: string): string {
@@ -8,13 +9,14 @@ function cell(value: string): string {
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
+/** Always in English, so files from two phones match. */
 export function toCsv(entries: Transaction[], currency: string): string {
   const rows = entries.map((e) => [
     e.date,
     e.kind === 'income' ? 'Income' : 'Expense',
     (e.amountCents / 100).toFixed(2),
     currency,
-    cell(getCategory(e.category).label),
+    cell(categoryName(e.category, en)),
     cell(e.note),
     cell(e.addedBy),
   ]);
