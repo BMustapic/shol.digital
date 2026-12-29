@@ -101,6 +101,7 @@ jobs:
           }
           code=$(docker exec laptop expense-tracker code)
           token=$(post pair "{\"code\":\"$code\",\"name\":\"CI\"}" | jq -er .token)
+          echo "TOKEN=$token" >> "$GITHUB_ENV"
           sync '{"id":"00000000-0000-4000-8000-000000000001","kind":"expense","amountCents":1250,
             "category":"groceries","note":"Test bread","date":"2026-03-09","recurringId":null,"addedBy":"CI",
             "createdAt":1000,"updatedAt":1000,"deleted":false}' > /dev/null
@@ -128,8 +129,16 @@ jobs:
           has_entry() {
             docker exec laptop sh -c "python3 -m sqlite3 $1/expenses-*.db 'SELECT note FROM expenses'" | grep 'Test bread'
           }
+          # What phones show. The backup writes it as root, and the server reads it as another user.
+          warnings() {
+            curl -fsS --cacert "$RUNNER_TEMP/root.crt" --resolve expenses.local:443:$LAPTOP_IP \
+              -H "Authorization: Bearer $TOKEN" \
+              -d '{"version":2,"epoch":null,"since":0,"expenses":[],"recurring":[],"settings":[]}' \
+              https://expenses.local/api/sync | jq -ce '.health | select(.lastBackupAt != null) | .warnings'
+          }
           docker exec laptop systemctl start expense-tracker-backup
           has_entry /var/lib/expense-tracker/backups
+          test "$(warnings)" = '[]'
           docker exec laptop mkdir /mnt/usb
           docker exec laptop sh -c \
             'echo EXPENSES_BACKUP_DIR=/mnt/usb/expenses >> /etc/default/expense-tracker'
@@ -138,9 +147,11 @@ jobs:
             exit 1
           fi
           docker exec laptop test ! -e /mnt/usb/expenses
+          test "$(warnings)" = '["backup_failed"]'
           docker exec laptop mount -t tmpfs none /mnt/usb
           docker exec laptop systemctl start expense-tracker-backup
           has_entry /mnt/usb/expenses
+          test "$(warnings)" = '[]'
 
       # Last, because it stops the web server.
       - name: Open the app in a browser, then without the server

@@ -1,3 +1,4 @@
+import { clockTime } from './dates';
 import type { Snapshot } from './household';
 
 export function syncText({ status, pending, lastSyncedAt, error }: Snapshot['sync']): string {
@@ -6,12 +7,8 @@ export function syncText({ status, pending, lastSyncedAt, error }: Snapshot['syn
     case 'syncing':
     case 'starting':
       return 'Syncing…';
-    case 'synced': {
-      const time = new Date(lastSyncedAt ?? 0);
-      // Not the device's language, which can be one with AM and PM.
-      const clock = time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-      return `Synced at ${clock}.`;
-    }
+    case 'synced':
+      return `Synced at ${clockTime(new Date(lastSyncedAt ?? 0))}.`;
     case 'away':
       return pending > 0
         ? `${changes} will sync when you're on your home Wi-Fi.`

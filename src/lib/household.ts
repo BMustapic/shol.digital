@@ -11,6 +11,7 @@ import { HOUSEHOLD_CURRENCY } from './money';
 import { createOccurrence, datesUpTo, occurrenceId } from './recurrence';
 import type {
   DeviceState,
+  LaptopHealth,
   Local,
   Recurring,
   RecurringInput,
@@ -34,6 +35,8 @@ export type Snapshot = {
   settings: SharedSettings & { theme: ThemePreference };
   /** null until this phone is paired. */
   name: string | null;
+  /** The last known state of the laptop, or null. */
+  health: LaptopHealth | null;
   sync: { status: SyncStatus; pending: number; lastSyncedAt: number | null; error: string | null };
 };
 
@@ -43,6 +46,7 @@ const NEW_DEVICE: DeviceState = {
   token: null,
   epoch: null,
   cursor: 0,
+  health: null,
 };
 
 /** The server's version replaces ours, unless ours has a newer change that it hasn't seen yet. */
@@ -128,6 +132,7 @@ export class Household {
         theme: this.device.theme,
       },
       name: this.device.token ? this.device.name : null,
+      health: this.device.health,
       sync: {
         status: this.status,
         pending: this.pendingCount(),
@@ -413,7 +418,11 @@ export class Household {
     const due = this.dueEntries();
     this.remember({ transactions: due });
 
-    const device = { epoch: response.epoch, cursor: response.cursor };
+    const device = {
+      epoch: response.epoch,
+      cursor: response.cursor,
+      health: response.health ? { ...response.health, receivedAt: Date.now() } : null,
+    };
     this.device = { ...this.device, ...device };
     // Rows and position are saved together: a crash can repeat a sync but never skip a change.
     await this.db.save({

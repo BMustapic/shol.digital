@@ -4,7 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { type Api, ServerError, type SyncRequest, type SyncResponse, UnreachableError } from '../api';
 import { Household } from '../household';
 import { LocalDb } from '../local-db';
-import type { RecurringInput, Transaction, TransactionInput } from '../types';
+import type { RecurringInput, SyncedHealth, Transaction, TransactionInput } from '../types';
 
 globalThis.structuredClone ??= (v) => JSON.parse(JSON.stringify(v));
 
@@ -17,6 +17,7 @@ class FakeServer implements Api {
   requests: SyncRequest[] = [];
   onSync: (() => Promise<void> | void) | null = null;
   rows = new Map<string, { row: any; rev: number }>();
+  health: SyncedHealth | undefined;
 
   async pair(_code: string, name: string) {
     if (!this.online) throw new UnreachableError();
@@ -43,6 +44,7 @@ class FakeServer implements Api {
     await this.onSync?.();
     const all = answer.map(([, r]) => r.row);
     return {
+      health: this.health,
       epoch: this.epoch,
       cursor,
       expenses: all.filter((r) => 'date' in r),
@@ -126,6 +128,31 @@ test('two offline edits: the later one wins on both phones', async () => {
   await ivo.sync();
   await ana.sync();
   expect([amounts(ana), amounts(ivo)]).toEqual([[222], [222]]);
+});
+
+test('remembers how the laptop was doing while away and after a restart', async () => {
+  const { household, reopen } = await phone();
+  expect(household.getSnapshot().health).toBeNull(); // An older server doesn't send it.
+
+  server.health = { lastBackupAt: 5, warnings: ['backup_failed'] };
+  const before = Date.now();
+  await household.sync();
+  const { health } = household.getSnapshot();
+  expect(health).toMatchObject(server.health);
+  expect(health?.receivedAt).toBeGreaterThanOrEqual(before);
+
+  server.online = false;
+  await household.sync();
+  expect(household.getSnapshot().health).toEqual(health);
+  expect((await reopen()).getSnapshot().health).toEqual(health);
+
+  server.online = true;
+  server.health = { lastBackupAt: 6, warnings: [] };
+  await household.sync();
+  expect(household.getSnapshot().health).toMatchObject(server.health);
+  server.health = undefined; // The server went back to an older version.
+  await household.sync();
+  expect(household.getSnapshot().health).toBeNull();
 });
 
 test('deleting reaches the other phone', async () => {

@@ -1,9 +1,12 @@
+import contextlib
 import http.client
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 import uuid
 from argparse import Namespace
@@ -267,6 +270,134 @@ class ServerTest(unittest.TestCase):
             mounted.add(usb.resolve())
             server.command_backup(Namespace(folder=None))
         self.assertEqual(len(list(server.BACKUP_DIR.glob("expenses-*.db"))), 1)
+
+    def health(self, token):
+        return self.sync(token)[1]["health"]
+
+    def set_meta(self, **values):
+        with server.database() as db:
+            for item in values.items():
+                db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", item)
+
+    def backup(self, folder=None):
+        with redirect_stdout(io.StringIO()):
+            server.command_backup(Namespace(folder=folder))
+
+    def test_phones_learn_about_the_last_good_backup(self):
+        token = self.pair()
+        self.assertEqual(self.health(token), {"lastBackupAt": None, "warnings": []})
+        before = int(time.time()) * 1000
+        self.backup(str(self.folder / "copy"))  # Made by hand, so it does not count.
+        self.assertIsNone(self.health(token)["lastBackupAt"])
+        self.backup()
+        health = self.health(token)
+        self.assertGreaterEqual(health["lastBackupAt"], before)
+        self.assertEqual(health["warnings"], [])
+
+    def test_a_failed_backup_warns_until_the_next_good_one(self):
+        token = self.pair()
+        self.backup()
+        good = self.health(token)["lastBackupAt"]
+        # The last one is a backup that was stopped, such as by a shutdown.
+        for problem in (OSError("No space left"), SystemExit("No drive"), KeyboardInterrupt()):
+            with mock.patch("server.copy_database", side_effect=problem):
+                with self.assertRaises(type(problem)):
+                    self.backup()
+            self.assertEqual(
+                self.health(token), {"lastBackupAt": good, "warnings": ["backup_failed"]}
+            )
+        self.backup()
+        self.assertEqual(self.health(token)["warnings"], [])
+
+    def test_a_backup_that_was_killed_warns(self):
+        token = self.pair()
+        during = []
+        with mock.patch(
+            "server.copy_database", side_effect=lambda *_: during.append(self.health(token))
+        ):
+            with self.assertRaises(FileNotFoundError):  # Nothing was copied.
+                self.backup()
+        self.assertEqual(during[0]["warnings"], ["backup_failed"])
+
+    def test_a_missing_drive_warns(self):
+        token = self.pair()
+        with (
+            mock.patch.dict(os.environ, EXPENSES_BACKUP_DIR=str(server.BACKUP_DIR)),
+            mock.patch("server.on_other_drive", return_value=False),
+            self.assertRaisesRegex(SystemExit, "Nothing was saved"),
+        ):
+            self.backup()
+        self.assertEqual(self.health(token)["warnings"], ["backup_failed"])
+
+    def test_the_reason_a_backup_failed_is_kept_when_it_cannot_be_recorded(self):
+        with (
+            mock.patch("server.copy_database", side_effect=OSError("No space left")),
+            mock.patch("server.database", side_effect=sqlite3.OperationalError("disk is full")),
+            self.assertRaisesRegex(OSError, "No space left"),
+        ):
+            self.backup()
+
+    def test_an_old_or_missing_backup_warns(self):
+        token = self.pair()
+        old = str(int(time.time()) - 3 * 86400)
+        self.set_meta(installed_at=old)
+        self.assertEqual(self.health(token), {"lastBackupAt": None, "warnings": ["backup_old"]})
+        self.backup()
+        self.assertEqual(self.health(token)["warnings"], [])
+        self.set_meta(backup_at=old)
+        self.assertEqual(self.health(token)["warnings"], ["backup_old"])
+
+    def test_low_disk_space_warns(self):
+        token = self.pair()
+        for free, warnings in ((1.9e9, ["disk_low"]), (2.1e9, [])):
+            with mock.patch("shutil.disk_usage", return_value=mock.Mock(free=free)):
+                self.assertEqual(self.health(token)["warnings"], warnings)
+
+    def test_a_restore_keeps_what_is_known_about_backups(self):
+        token = self.pair()
+        self.backup()
+        self.backup()  # This copy holds the time of the first one.
+        copy = next(server.BACKUP_DIR.glob("expenses-*.db"))
+        old = str(int(time.time()) - 3 * 86400)
+        with contextlib.closing(sqlite3.connect(copy)) as db, db:
+            db.execute("UPDATE meta SET value = ? WHERE key IN ('backup_at', 'installed_at')", (old,))
+        before = self.health(token)
+        with redirect_stdout(io.StringIO()):
+            server.command_restore(Namespace(file=str(copy)))
+        self.assertEqual(self.health(token), before)
+
+    def test_an_interrupted_restore_keeps_syncing_and_the_health(self):
+        token = self.pair()
+        self.backup()
+        copy = next(server.BACKUP_DIR.glob("expenses-*.db"))
+        with contextlib.closing(sqlite3.connect(copy)) as db, db:
+            db.execute("DELETE FROM meta WHERE key = 'installed_at'")  # From an older version.
+        before = self.health(token)
+        copy_database = server.copy_database
+
+        def stop_after_replacing(source, target):
+            copy_database(source, target)
+            if target == server.DB_PATH:
+                raise KeyboardInterrupt
+
+        with (
+            mock.patch("server.copy_database", side_effect=stop_after_replacing),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            server.command_restore(Namespace(file=str(copy)))
+        self.assertEqual(self.health(token), before)
+
+    def test_restoring_on_a_new_laptop_does_not_warn_about_the_old_one(self):
+        self.backup()
+        self.backup()
+        copy = self.folder / "usb.db"
+        next(server.BACKUP_DIR.glob("expenses-*.db")).rename(copy)
+        with contextlib.closing(sqlite3.connect(copy)) as db, db:
+            db.execute("UPDATE meta SET value = '1' WHERE key IN ('backup_at', 'installed_at')")
+        server.DB_PATH = self.folder / "new" / "expenses.db"
+        with redirect_stdout(io.StringIO()):
+            server.command_restore(Namespace(file=str(copy)))
+        self.assertEqual(self.health(self.pair()), {"lastBackupAt": None, "warnings": []})
 
     def test_backup_fails_without_a_database(self):
         server.DB_PATH = self.folder / "missing.db"

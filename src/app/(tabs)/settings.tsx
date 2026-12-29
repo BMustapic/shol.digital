@@ -9,6 +9,7 @@ import { useToday } from '@/hooks/use-today';
 import { showError } from '@/lib/confirm';
 import { toCsv } from '@/lib/csv';
 import { exportCsv } from '@/lib/export-csv';
+import { backupText, warningTexts } from '@/lib/health-text';
 import { formatMoney } from '@/lib/money';
 import { syncText } from '@/lib/sync-text';
 import type { ThemePreference } from '@/lib/types';
@@ -22,7 +23,8 @@ const THEMES: { value: ThemePreference; label: string }[] = [
 
 export default function SettingsScreen() {
   const today = useToday();
-  const { transactions, recurring, settings, setTheme, name, sync, syncNow } = useStore();
+  const { transactions, recurring, settings, setTheme, name, health, sync, syncNow } =
+    useStore();
   const { currency, monthlyBudgetCents, theme } = settings;
 
   const onExport = async () => {
@@ -83,6 +85,19 @@ export default function SettingsScreen() {
         <Txt variant="small" color="textSecondary">
           {syncText(sync)} You are signed in as {name}.
         </Txt>
+        {health && (
+          <Txt variant="small" color="textSecondary">
+            {backupText(health, sync.status)}
+          </Txt>
+        )}
+        {warningTexts(health).map(({ id, title, advice }) => (
+          <View key={id}>
+            <Txt color="danger">{title}</Txt>
+            <Txt variant="small" color="textSecondary">
+              {advice}
+            </Txt>
+          </View>
+        ))}
         <View style={styles.themes}>
           <Chip label="Sync now" selected={false} onPress={syncNow} />
         </View>
